@@ -18,7 +18,7 @@ import { enforceRateLimit, enforceRateLimitByIp } from '@/domains/shared/rate-li
 import type { Actor } from '@/domains/shared/scope';
 import { db } from '@/lib/db';
 import { normalizePkMobile } from '@/lib/format/phone';
-import { ACTIVE_BRANCH_COOKIE, loadActor, type SessionUser } from './actor';
+import { ACTIVE_BRANCH_COOKIE, loadActor, requiresTwoFactor, type SessionUser } from './actor';
 import { getAuth, isPlaceholderEmail, SESSION_TTL_SECONDS } from './auth';
 import { issueOtp, OTP_TTL_SECONDS } from './otp';
 import { betterAuthUserMessage } from './auth-messages';
@@ -54,9 +54,12 @@ export interface TwoFactorChallenge {
   methods: string[];
   cookies: string[];
   /**
-   * Whether the client may offer "trust this device". Always true: a checked
-   * box trusts this browser for 30 days. 2FA stays mandatory on every other
-   * browser, and disabling the account or resetting 2FA clears the trust.
+   * Whether the client may offer "trust this device". Only true when the
+   * account's roles do NOT require 2FA. Every password role (Super Admin,
+   * Branch Admin, Verifier, Interviewer-Scheduler, Staff, Employer) requires
+   * 2FA, so in practice this is false for every password sign-in — a trusted
+   * browser must never skip the authenticator code. The server enforces
+   * this, not just the UI: see loginWithPassword / verifySecondFactor.
    */
   trustDeviceAllowed: boolean;
 }
@@ -297,6 +300,21 @@ export async function loginWithPassword(
     throw await failed('BAD_CREDENTIALS');
   }
 
+  // Trust-device is forbidden for 2FA-required roles (all password roles).
+  // Better Auth honours an outstanding trust cookie inside signInEmail and
+  // would return a signed-in session with no 2FA challenge, so any trust
+  // rows left over from before this fix must die BEFORE that call — deleting
+  // the server-side rows makes the browser's trust cookie useless, and
+  // Better Auth then takes the normal 2FA-challenge path with a fresh
+  // challenge cookie. Clearing here is fail-closed: trust is being removed
+  // for these roles anyway, so there is nothing legitimate to preserve,
+  // and a wrong-password attempt only ever clears rows that can no longer
+  // be honoured. Non-2FA roles (none exist for password sign-in today)
+  // keep their trust rows untouched.
+  const loginActor = user ? await loadActor(user.id) : null;
+  const trustForbidden = loginActor ? requiresTwoFactor(loginActor.roles) : false;
+  if (user && trustForbidden) await clearTrustedDevices(user.id);
+
   let result;
   try {
     result = await getAuth().api.signInEmail({
@@ -318,14 +336,11 @@ export async function loginWithPassword(
       entityId: user?.id ?? null,
       metadata: { method: 'password' },
     });
-    // A checked "trust this device" box is honored for every role. Fail closed
-    // only when the user row is somehow missing.
-    const trustDeviceAllowed = Boolean(user);
     return {
       kind: 'two_factor_required',
       methods: response.twoFactorMethods ?? ['totp'],
       cookies: result.headers.getSetCookie(),
-      trustDeviceAllowed,
+      trustDeviceAllowed: !trustForbidden,
     };
   }
   const actor = await loadActor(response.user.id);
@@ -442,16 +457,22 @@ export async function verifySecondFactor(
       throw error;
     }
   }
+  // The caller is only identified AFTER a correct code, so roles cannot be
+  // checked before this call — and every caller of this step signs in with
+  // a password, which means a 2FA-required role. Trust is therefore never
+  // granted here, whatever the client sent: a crafted `trustDevice: true`
+  // in a direct API call must not create a trust row. The flag is kept in
+  // the input type for API compatibility and ignored.
   let result;
   try {
     result = input.backupCode
       ? await getAuth().api.verifyBackupCode({
-          body: { code: input.backupCode, trustDevice: input.trustDevice },
+          body: { code: input.backupCode, trustDevice: false },
           headers: requestHeaders,
           returnHeaders: true,
         })
       : await getAuth().api.verifyTOTP({
-          body: { code: input.code ?? '', trustDevice: input.trustDevice },
+          body: { code: input.code ?? '', trustDevice: false },
           headers: requestHeaders,
           returnHeaders: true,
         });
@@ -470,14 +491,19 @@ export async function verifySecondFactor(
     );
   }
   const userId = (result.response as { user: { id: string } }).user.id;
-  const cookies = result.headers.getSetCookie();
+  let cookies = result.headers.getSetCookie();
   const actor = await loadActor(userId);
-  // trustDevice is passed through to Better Auth above. When it is true, the
-  // plugin writes a signed trust-device cookie (Secure when the public URL is
-  // https) plus a verification row. Production terminates TLS at Cloudflare
-  // and reaches this process over HTTP via Caddy; the browser still stores
-  // the Secure cookie because the page is https. The next password sign-in
-  // reads that cookie and skips 2FA until the row expires or is cleared.
+  // Defence in depth: a trust row created before this fix (or by any other
+  // path) must not survive a 2FA sign-in for a 2FA-required role. Deleting
+  // the rows makes any outstanding trust cookie useless on the next sign-in,
+  // and the cookie itself is stripped from the response so the browser does
+  // not keep storing a dead one. Better Auth names it `*trust_device`.
+  if (requiresTwoFactor(actor.roles)) {
+    await clearTrustedDevices(userId);
+    cookies = cookies.filter(
+      (c) => !c.split(';')[0]?.trim().split('=')[0]?.endsWith('trust_device'),
+    );
+  }
   return signedIn(
     ctx,
     userId,

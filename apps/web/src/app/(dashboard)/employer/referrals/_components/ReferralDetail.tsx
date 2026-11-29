@@ -34,10 +34,13 @@ const STATUS_TONES: Record<string, 'success' | 'danger' | 'warning' | 'neutral' 
 };
 
 /**
- * One referred candidate, with the full details the employer sees (2026-11-10 rule:
- * no hidden contact info — name, phone, email, address and the staff referral note
- * are all shown; only the CNIC is never selected). Used by the employer's own page
- * and by staff acting for the employer in the console.
+ * One referred candidate, with the hiring-relevant details the employer sees.
+ * No direct contact details are shown here — no father's name, date of
+ * birth, email, phone, or exact address (city only). This reverses the
+ * 2026-11-10 "no hidden contact info" rule, 2026-11-29: the employer
+ * contacts the candidate through the in-app chat below, and Job Bank staff
+ * keep full contact details in their own views. Only the CNIC was never
+ * selected, and it still is not.
  */
 export async function ReferralDetail({ actor, id }: { actor: Actor; id: string }) {
   const [appData, messages] = await Promise.all([
@@ -49,20 +52,14 @@ export async function ReferralDetail({ actor, id }: { actor: Actor; id: string }
 
   const applicantItems = [
     { label: 'Name', value: applicant.fullName },
-    { label: "Father's name", value: applicant.fatherName },
     { label: 'Gender', value: applicant.gender },
-    {
-      label: 'Date of birth',
-      value: formatDate(applicant.dateOfBirth),
-    },
-    { label: 'Email', value: applicant.email ?? '—' },
-    { label: 'Phone', value: applicant.phone ?? '—' },
     { label: 'City', value: applicant.cityCode ?? '—' },
-    {
-      label: 'Address',
-      value: [applicant.addressLine, applicant.areaCode].filter(Boolean).join(', ') || '—',
-    },
     { label: 'Identity status', value: applicant.identityStatus },
+    {
+      label: 'Contact',
+      value:
+        'Message the candidate through the chat below — direct phone and email are not shared with employers.',
+    },
   ];
 
   return (

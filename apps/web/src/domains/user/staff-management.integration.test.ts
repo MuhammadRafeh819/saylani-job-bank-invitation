@@ -919,8 +919,9 @@ describe('two-factor for Staff and Employer (extended 2026-11-15)', () => {
     await enrollTwoFactor(email, jar);
     expect((await call(me, '/api/v1/auth/me', { jar })).body.data.twoFactorPending).toBe(false);
 
-    // Next sign-in: password alone is not enough. Trust-this-device is offered;
-    // leaving it unchecked still asks for a code next time.
+    // Next sign-in: password alone is not enough. Trust-this-device is NOT
+    // offered for 2FA-required roles (2026-11-29 fix) — a code is needed at
+    // every sign-in, on every browser.
     const step1 = new Jar();
     const pw = await call(login, '/x', {
       method: 'POST',
@@ -930,7 +931,7 @@ describe('two-factor for Staff and Employer (extended 2026-11-15)', () => {
     expect(pw.body.data).toMatchObject({
       kind: 'two_factor_required',
       methods: ['totp'],
-      trustDeviceAllowed: true,
+      trustDeviceAllowed: false,
     });
     expect((await call(me, '/api/v1/auth/me', { jar: step1 })).status).toBe(401);
     const ok = await call(verify2fa, '/api/v1/auth/2fa/verify', {
@@ -948,7 +949,7 @@ describe('two-factor for Staff and Employer (extended 2026-11-15)', () => {
     expect(refused.status).toBe(403);
   });
 
-  it('trusts this browser for 30 days when the 2FA step checks trust this device', async () => {
+  it('does NOT trust this browser even when the 2FA step sends trustDevice: true', async () => {
     const email = 'staff.khi@jobbank.local';
     await resetTwoFactor(email);
     const enrolled = await signIn(email);
@@ -962,8 +963,10 @@ describe('two-factor for Staff and Employer (extended 2026-11-15)', () => {
     });
     expect(challenge.body.data).toMatchObject({
       kind: 'two_factor_required',
-      trustDeviceAllowed: true,
+      trustDeviceAllowed: false,
     });
+    // A crafted direct API call asking to trust the device must not create
+    // a trust row for a 2FA-required role.
     const verified = await call(verify2fa, '/api/v1/auth/2fa/verify', {
       method: 'POST',
       jar,
@@ -984,25 +987,16 @@ describe('two-factor for Staff and Employer (extended 2026-11-15)', () => {
           like(schema.verifications.identifier, 'trust-device-%'),
         ),
       );
-    expect(trusted.length).toBeGreaterThan(0);
+    expect(trusted.length).toBe(0);
 
-    // Same browser (the jar still holds the trust cookie): password alone.
+    // Same browser: password alone is still not enough — a code is needed
+    // at every sign-in.
     const again = await call(login, '/x', {
       method: 'POST',
       body: { email, password: getSeedDevPassword() },
       jar,
     });
-    expect(again.status, JSON.stringify(again.body)).toBe(200);
-    expect(again.body.data.kind).toBe('signed_in');
-
-    // A browser without the cookie is still challenged.
-    const fresh = new Jar();
-    const untrusted = await call(login, '/x', {
-      method: 'POST',
-      body: { email, password: getSeedDevPassword() },
-      jar: fresh,
-    });
-    expect(untrusted.body.data.kind).toBe('two_factor_required');
+    expect(again.body.data.kind).toBe('two_factor_required');
   });
 
   it('Employer is blocked until enrolment and cannot turn two-factor off', async () => {

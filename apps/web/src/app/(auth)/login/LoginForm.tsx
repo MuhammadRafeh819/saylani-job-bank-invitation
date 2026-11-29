@@ -281,6 +281,11 @@ function AuthenticatorStep({
           setTrustDevice(next);
         }}
         disabled={!trustDeviceAllowed}
+        description={
+          trustDeviceAllowed
+            ? undefined
+            : 'Required for your role: you will enter a code on every sign-in, so this device cannot be remembered.'
+        }
       />
       {useBackup ? (
         <FormField label="Backup code" required>

@@ -65,8 +65,9 @@ function createAuth() {
       maxPasswordLength: 128,
     },
     plugins: [
-      // Authenticator-app 2FA: required for Super Admin, Branch Admin, Staff
-      // and Employer, optional for Verifier / Interviewer-Scheduler.
+      // Authenticator-app 2FA: required for every password role (Super Admin,
+      // Branch Admin, Verifier, Interviewer-Scheduler, Staff, Employer —
+      // see TWO_FACTOR_REQUIRED_ROLES in @jobbank/shared).
       // (Employer email-code sign-in was retired with mandatory employer 2FA
       // 2026-11-15: a passwordless emailed code would bypass the authenticator,
       // so the emailOTP plugin was removed rather than left as a back door.)
@@ -74,10 +75,12 @@ function createAuth() {
         issuer: 'Saylani Job Bank',
         backupCodeOptions: { amount: 10, length: 10 },
         twoFactorCookieMaxAge: 600,
-        // 30 days. The cookie is Secure whenever NEXT_PUBLIC_APP_URL is https
-        // (useSecureCookies above), which is how production is published
-        // through the Cloudflare tunnel. No extra proxy setting is required:
-        // the browser stores the cookie on the https page and sends it back.
+        // 30 days — kept as the plugin's ceiling, but inert for 2FA-required
+        // roles: domains/auth/service.ts never grants trust for them (it
+        // clears pre-existing trust rows at password sign-in and forces
+        // trustDevice: false at the 2FA step), so no trust cookie is ever
+        // written for a password sign-in. The cookie is Secure whenever
+        // NEXT_PUBLIC_APP_URL is https (useSecureCookies above).
         trustDeviceMaxAge: 30 * 24 * 60 * 60,
       }),
       phoneNumber({

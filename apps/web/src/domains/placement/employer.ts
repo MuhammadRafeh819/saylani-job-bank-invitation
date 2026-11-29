@@ -24,7 +24,6 @@ import {
 } from '@/domains/job';
 import { requireReasonCode } from '@/domains/matching';
 import { db } from '@/lib/db';
-import { formatPkMobileDisplay } from '@/lib/format/phone';
 import { formatDateTime } from '@/lib/format/date';
 import { createNotification, notifyCompanyEmployers } from '@/domains/notifications';
 import type { RequestContext } from '@/domains/shared/audit';
@@ -52,19 +51,24 @@ export interface ReferredBySummary {
   referredAt: string;
 }
 
+/**
+ * What an employer sees of a referred candidate: hiring-relevant profile
+ * only. Direct contact details are deliberately NOT here — no father's
+ * name, date of birth, email, phone, or exact address. The employer
+ * contacts the candidate through the in-app chat on the referral
+ * (listMessages / sendMessage in this file). Staff keep full contact
+ * details in their own views; this summary is employer-only
+ * (getApplicationForEmployer requires `decision:employer`, held only by
+ * EMPLOYER). CNIC was never selected here and still is not.
+ * Reverses the 2026-11-10 "no hidden contact info" rule, 2026-11-29.
+ */
 export interface ApplicantSummary {
   id: string;
   fullName: string;
-  fatherName: string;
-  dateOfBirth: string;
   gender: string;
-  email: string | null;
   identityStatus: string;
+  /** City only — enough to judge location fit, not an exact address. */
   cityCode: string | null;
-  addressLine: string | null;
-  areaCode: string | null;
-  /** Full phone, unmasked — the employer contacts the candidate directly. */
-  phone: string | null;
   education: {
     levelCode: string;
     institution: string | null;
@@ -198,12 +202,8 @@ async function getApplicantSummary(
     .select({
       id: schema.applicants.id,
       fullName: schema.applicants.fullName,
-      fatherName: schema.applicants.fatherName,
-      dateOfBirth: schema.applicants.dateOfBirth,
       gender: schema.applicants.gender,
-      email: schema.applicants.email,
       identityStatus: schema.applicants.identityStatus,
-      userId: schema.applicants.userId,
     })
     .from(schema.applicants)
     .where(eq(schema.applicants.id, applicantId))
@@ -213,7 +213,6 @@ async function getApplicantSummary(
 
   const [
     address,
-    phone,
     skills,
     experience,
     education,
@@ -223,18 +222,9 @@ async function getApplicantSummary(
     referredBy,
   ] = await Promise.all([
     db
-      .select({
-        cityCode: schema.applicantAddresses.cityCode,
-        addressLine: schema.applicantAddresses.addressLine,
-        areaCode: schema.applicantAddresses.areaCode,
-      })
+      .select({ cityCode: schema.applicantAddresses.cityCode })
       .from(schema.applicantAddresses)
       .where(eq(schema.applicantAddresses.applicantId, applicantId))
-      .limit(1),
-    db
-      .select({ phone: schema.users.phoneNumber })
-      .from(schema.users)
-      .where(eq(schema.users.id, applicantRow.userId))
       .limit(1),
     db
       .select({
@@ -303,18 +293,12 @@ async function getApplicantSummary(
   return {
     id: applicantRow.id,
     fullName: applicantRow.fullName,
-    fatherName: applicantRow.fatherName,
-    dateOfBirth: applicantRow.dateOfBirth,
     gender: applicantRow.gender,
-    email: applicantRow.email,
     identityStatus: applicantRow.identityStatus,
     cityCode: address[0]?.cityCode ?? null,
-    addressLine: address[0]?.addressLine ?? null,
-    areaCode: address[0]?.areaCode ?? null,
-    // Full phone, unmasked: the employer contacts the candidate directly.
-    // CNIC is deliberately never selected here — PRD rule: only the
-    // applicant and Job Bank staff ever see it.
-    phone: phone[0]?.phone ? formatPkMobileDisplay(phone[0].phone) : null,
+    // No fatherName, dateOfBirth, email, phone, or exact address — see
+    // ApplicantSummary above. CNIC is deliberately never selected here —
+    // PRD rule: only the applicant and Job Bank staff ever see it.
     education: education.map((e) => ({ ...e })),
     skills: skills.map((s) => ({ skillCode: s.skillCode, level: s.level, years: s.years })),
     languages: languages.map((l) => ({

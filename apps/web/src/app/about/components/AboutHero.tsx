@@ -24,8 +24,8 @@ export function AboutHero() {
           {/* Right Subtitle & Buttons */}
           <div className="max-w-md">
             <p className="text-lg leading-relaxed font-medium text-[#000000]">
-              Saylani Job Bank connects trained individuals with employers across Pakistan. Built on
-              Saylani Welfare's 25-year legacy of empowerment and service.
+              Saylani Job Bank connects job seekers with verified employers and current job
+              openings. A service of Saylani Welfare International Trust.
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -34,7 +34,7 @@ export function AboutHero() {
                   href="/jobs"
                   className="inline-block rounded-full bg-[#8CC641] px-6 py-2.5 text-base font-medium text-white shadow-sm transition-all hover:bg-[#7CB337]"
                 >
-                  Register as Job Seeker
+                  Browse Jobs
                 </NextLink>
               </motion.div>
 
@@ -56,7 +56,7 @@ export function AboutHero() {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.7, delay: 0.2 }}
           whileHover={{ y: -4 }}
-          className="mt-12 cursor-pointer overflow-hidden rounded-[32px] border border-gray-200/80 bg-neutral-900 shadow-xl transition-shadow hover:shadow-2xl"
+          className="mt-12 overflow-hidden rounded-[32px] border border-gray-200/80 bg-neutral-900 shadow-xl transition-shadow hover:shadow-2xl"
         >
           <div className="relative aspect-[21/8.5] w-full">
             <Image
@@ -64,6 +64,7 @@ export function AboutHero() {
               alt="Saylani Classroom and Vocational Labs"
               fill
               priority
+              sizes="(min-width: 1024px) 90vw, 100vw"
               className="object-cover object-center select-none"
             />
           </div>

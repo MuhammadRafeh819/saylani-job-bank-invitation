@@ -82,6 +82,12 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
           ) : (
             <>
               <NextLink
+                href="/login"
+                className="inline-flex h-[38px] items-center justify-center rounded-full border border-black/10 px-4 text-[16px] font-medium text-black/70 transition-colors hover:bg-black/5 hover:text-black active:scale-95"
+              >
+                Log In
+              </NextLink>
+              <NextLink
                 href="/jobs"
                 className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#8CC641] px-4 text-[16px] font-medium text-white transition-all hover:bg-[#7CB337] active:scale-95"
               >
@@ -127,6 +133,15 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
               );
             })}
             <div className="mt-2 flex flex-col gap-2 border-t border-black/10 pt-3">
+              {!signedIn && (
+                <NextLink
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full rounded-full border border-black/10 py-3 text-center text-[16px] font-medium text-black/70"
+                >
+                  Log In
+                </NextLink>
+              )}
               <NextLink
                 href="/jobs"
                 onClick={() => setMobileMenuOpen(false)}

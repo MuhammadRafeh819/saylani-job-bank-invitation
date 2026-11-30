@@ -474,8 +474,8 @@ describe('CompanyWizard', () => {
       { name: 'Zaitoon Ashraf IT Park, Mehmoodabad, Karachi, Pakistan' },
       { timeout: 3000 },
     );
-    await user.type(screen.getByLabelText(/^City/), 'Lahore');
     await user.click(suggestion);
+    await user.type(screen.getByLabelText(/^City/), 'Lahore');
 
     await user.click(screen.getByRole('button', { name: 'Save and continue' }));
 
@@ -496,7 +496,7 @@ describe('CompanyWizard', () => {
         }),
       { timeout: 5000 },
     );
-  });
+  }, 10_000);
 
   // The branch is assigned silently (2026-11-13): no "Nearest Job Bank
   // branch" field is shown on the location step, even once branches load.

@@ -30,11 +30,9 @@ export function AboutStory() {
                 unoptimized
               />
             </motion.span>
-            We exist to <span className="font-semibold text-black">Reduce unemployment</span> by
-            <br className="hidden md:inline" /> matching{' '}
-            <span className="font-semibold text-black">Skilled people</span> with the
-            <br className="hidden md:inline" />{' '}
-            <span className="font-semibold text-black">Employers</span> who need them.
+            We connect <span className="font-semibold text-black">job seekers</span> with
+            <br className="hidden md:inline" /> verified{' '}
+            <span className="font-semibold text-black">employers</span> who need their skills.
             <motion.span
               whileHover={{ scale: 1.08, rotate: 0 }}
               transition={{ type: 'spring', stiffness: 300, damping: 15 }}
@@ -45,7 +43,8 @@ export function AboutStory() {
                 alt="Saylani Job Bank Collaboration"
                 width={40}
                 height={32}
-                className="h-auto w-7 object-contain sm:w-9 lg:w-10"
+                className="h-7 w-auto object-contain sm:h-9 lg:h-10"
+                style={{ width: 'auto' }}
                 unoptimized
               />
             </motion.span>
@@ -66,9 +65,8 @@ export function AboutStory() {
               A service of Saylani Welfare International Trust
             </h3>
             <p className="mt-5 text-base leading-relaxed font-medium text-black/80">
-              The Job Bank is part of Saylani Welfare’s social welfare work, helping people move
-              from need toward a steady livelihood. Where the Trust provides relief, the Job Bank
-              provides a way forward.
+              Browse current openings, learn about verified employers, and use your account to apply
+              and follow your application progress.
             </p>
 
             <div className="mt-8">
@@ -99,6 +97,7 @@ export function AboutStory() {
                 src="/assets/about-mentorship.png"
                 alt="Saylani Welfare Mentorship and Vocational Guidance"
                 fill
+                sizes="(min-width: 1024px) 50vw, 100vw"
                 className="object-cover object-center select-none"
               />
             </div>

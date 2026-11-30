@@ -1,11 +1,11 @@
 import { ChevronDown, Search } from 'lucide-react';
-import { CITIES } from '../data';
 
 interface JobsHeaderProps {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   selectedCity: string;
   setSelectedCity: (city: string) => void;
+  cities: string[];
 }
 
 export function JobsHeader({
@@ -13,6 +13,7 @@ export function JobsHeader({
   setSearchQuery,
   selectedCity,
   setSelectedCity,
+  cities,
 }: JobsHeaderProps) {
   return (
     <section className="w-full px-4 py-10 md:px-[60px]">
@@ -22,17 +23,22 @@ export function JobsHeader({
             Search latest job posts on Saylani Job Bank
           </h1>
           <p className="max-w-[630px] text-[16px] leading-[22px] font-medium text-black">
-            Have a question, need assistance, or want to connect with our team? Reach out to us
-            through any of the channels below.
+            Browse current openings from verified employers. Search by role, skill, company, or
+            city.
           </p>
         </div>
 
-        <div className="flex h-[62px] w-full max-w-[630px] items-center gap-1.5 rounded-full bg-white p-1.5">
+        <form
+          action="/jobs"
+          method="get"
+          className="flex h-[62px] w-full max-w-[630px] items-center gap-1.5 rounded-full bg-white p-1.5"
+        >
           <span className="flex h-full items-center pl-3">
             <Search className="size-5 text-[#54614F]" strokeWidth={1.7} />
           </span>
           <input
             type="text"
+            name="query"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Job title or skill"
@@ -41,11 +47,13 @@ export function JobsHeader({
           <span className="h-7 w-px shrink-0 bg-black/10" />
           <div className="flex h-12 w-[150px] shrink-0 items-center justify-between pl-3.5">
             <select
+              aria-label="City"
+              name="city"
               value={selectedCity}
               onChange={(e) => setSelectedCity(e.target.value)}
               className="cursor-pointer appearance-none bg-transparent text-[16px] leading-[22px] text-[#10261A] focus:outline-none"
             >
-              {CITIES.map((city) => (
+              {['All cities', ...cities].map((city) => (
                 <option key={city} value={city}>
                   {city}
                 </option>
@@ -54,12 +62,12 @@ export function JobsHeader({
             <ChevronDown className="size-3 text-[#10261A]" strokeWidth={2} />
           </div>
           <button
-            type="button"
+            type="submit"
             className="h-12 shrink-0 rounded-full bg-black px-[22px] text-[16px] leading-[22px] font-medium text-white transition-colors hover:bg-neutral-800"
           >
             Search jobs
           </button>
-        </div>
+        </form>
       </div>
     </section>
   );

@@ -1,18 +1,21 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import Image from 'next/image';
 import { HeroSearch } from '@/components/molecules/HeroSearch';
 import { HeroGraphicCard } from './HeroGraphicCard';
+import type { JobSummary } from '@/app/jobs/data';
 
-const PARTNERS = [
-  { src: '/assets/Vector_107_2802.png', w: 82, h: 82, alt: 'Partner 1' },
-  { src: '/assets/partner-logo-1.png', w: 183, h: 41, alt: 'BNP Paribas' },
-  { src: '/assets/Vector_107_2813.png', w: 195, h: 61, alt: 'Partner 2' },
-  { src: '/assets/partner-logo-2.png', w: 131, h: 38, alt: 'BPI France' },
-];
-
-export function HeroSection() {
+export function HeroSection({
+  partners,
+  partnerCount,
+  jobs,
+  cities,
+}: {
+  partners: string[];
+  partnerCount: number;
+  jobs: JobSummary[];
+  cities: string[];
+}) {
   return (
     <section className="w-full px-4 md:px-[60px]">
       <div className="mx-auto flex max-w-[1320px] flex-col gap-8">
@@ -32,11 +35,11 @@ export function HeroSection() {
                 Always free for job seekers and employers.
               </p>
             </div>
-            <HeroSearch />
+            <HeroSearch cities={cities} />
           </motion.div>
 
           <div className="w-full max-w-[534px] shrink-0">
-            <HeroGraphicCard />
+            <HeroGraphicCard jobs={jobs.slice(0, 2)} />
           </div>
         </div>
 
@@ -44,21 +47,24 @@ export function HeroSection() {
           <div>
             <p className="text-[24px] leading-[34px] font-normal text-black">Our partners</p>
             <p className="text-[18px] leading-[25px] font-normal text-black/60">
-              The companies we&apos;ve helped succeed
+              {partnerCount} verified {partnerCount === 1 ? 'employer' : 'employers'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-10 opacity-90 lg:gap-[63px]">
-            {PARTNERS.map((p) => (
-              <motion.div key={p.alt} whileHover={{ scale: 1.06 }} transition={{ duration: 0.2 }}>
-                <Image
-                  src={p.src}
-                  alt={p.alt}
-                  width={p.w}
-                  height={p.h}
-                  className="h-auto max-h-[82px] w-auto object-contain"
-                />
-              </motion.div>
-            ))}
+          <div className="flex flex-wrap items-center gap-3 lg:gap-4">
+            {partners.length > 0 ? (
+              partners.map((name) => (
+                <motion.span
+                  key={name}
+                  whileHover={{ y: -2 }}
+                  transition={{ duration: 0.2 }}
+                  className="rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-medium text-black/70"
+                >
+                  {name}
+                </motion.span>
+              ))
+            ) : (
+              <p className="text-sm text-black/60">No verified employers are published yet.</p>
+            )}
           </div>
         </div>
       </div>

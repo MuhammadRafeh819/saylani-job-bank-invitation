@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:jest": "jest --config jest.config.cjs --forceExit"
+    "test:jest": "node scripts/test-jest.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.900.0",

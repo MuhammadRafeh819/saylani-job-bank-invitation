@@ -27,8 +27,8 @@ export function CTABanner() {
                 Find your next job or great hire at the Job Bank.
               </h2>
               <p className="max-w-[597px] text-[16px] leading-[22px] font-medium text-white">
-                Job seekers can register for free and get matched with employers who are hiring.
-                Employers can post a vacancy at no cost and meet skilled, verified candidates.
+                Job seekers can explore current openings, and employers can contact the team to
+                discuss hiring through the Job Bank.
               </p>
             </div>
             <div className="flex items-center gap-2">

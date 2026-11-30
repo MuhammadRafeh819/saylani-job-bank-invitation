@@ -58,6 +58,7 @@ import {
   ScheduleInterviewDialog,
   UpdateInterviewDialog,
 } from './InterviewDialogs';
+import { ReviewApplicantApplicationActions } from './ReviewApplicantApplicationActions';
 
 function Card({
   title,
@@ -764,6 +765,7 @@ const APPLICATION_STATUS_LABELS: Record<
   string,
   { label: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }
 > = {
+  APPLIED: { label: 'Awaiting staff review', tone: 'warning' },
   SHORTLISTED: { label: 'Shortlisted', tone: 'info' },
   INTERVIEW_SCHEDULED: { label: 'Interview scheduled', tone: 'warning' },
   INTERVIEW_POSTPONED: { label: 'Postponed', tone: 'warning' },
@@ -797,6 +799,7 @@ function ApplicationsCard({
   canScheduleInterview,
   canReferToEmployer,
   canRecordInterviewOutcome,
+  canReviewApplications,
   referPassedOnly,
 }: {
   applicant: ApplicantStaffView;
@@ -806,6 +809,7 @@ function ApplicationsCard({
   canReferToEmployer: boolean;
   /** 0052 — holds interview:record_outcome (interviewer, staff, branch admin). */
   canRecordInterviewOutcome: boolean;
+  canReviewApplications: boolean;
   /** 0052 — true for interviewer-only actors: refer is pass-only for them. */
   referPassedOnly: boolean;
 }) {
@@ -868,8 +872,14 @@ function ApplicationsCard({
                 </p>
               )}
               {app.note && <p className="text-fg-muted text-xs">Note: {app.note}</p>}
-              {(canScheduleInterview || canReferToEmployer || canRecordInterviewOutcome) && (
+              {(canScheduleInterview ||
+                canReferToEmployer ||
+                canRecordInterviewOutcome ||
+                canReviewApplications) && (
                 <div className="flex flex-wrap justify-end gap-2">
+                  {canReviewApplications && app.status === 'APPLIED' && (
+                    <ReviewApplicantApplicationActions applicationId={app.id} />
+                  )}
                   {canScheduleInterview && app.status === 'SHORTLISTED' && (
                     <ScheduleInterviewDialog applicationId={app.id} />
                   )}
@@ -1206,13 +1216,14 @@ export function ApplicantDetailView({
         </Card>
       </div>
 
-      {existingApplications && existingApplications.length > 0 && (
+      {existingApplications && (
         <ApplicationsCard
           applicant={applicant}
           applications={existingApplications}
           canScheduleInterview={!!applicant.can.scheduleInterview}
           canReferToEmployer={!!applicant.can.referToEmployer}
           canRecordInterviewOutcome={!!applicant.can.recordInterviewOutcome}
+          canReviewApplications={!!applicant.can.shortlist}
           referPassedOnly={!!applicant.can.referPassedOnly}
         />
       )}

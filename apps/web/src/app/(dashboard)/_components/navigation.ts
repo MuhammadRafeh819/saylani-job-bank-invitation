@@ -69,6 +69,7 @@ export function navigationFor(
             overview,
             { href: '/branch-admin/companies', label: 'Companies', icon: Building2 },
             { href: '/branch-admin/applicants', label: 'Applicants', icon: Contact },
+            { href: '/branch-admin/applications', label: 'Applications to review', icon: FileText },
             { href: '/branch-admin/jobs', label: 'Jobs', icon: Briefcase },
             { href: '/branch-admin/staff', label: 'Staff', icon: Users },
             { href: '/branch-admin/settings', label: 'Branch settings', icon: SlidersHorizontal },
@@ -91,6 +92,7 @@ export function navigationFor(
           items: [
             overview,
             { href: '/staff/applicants', label: 'Applicants', icon: Contact },
+            { href: '/staff/applications', label: 'Applications to review', icon: FileText },
             { href: '/staff/jobs', label: 'Jobs', icon: Briefcase },
           ],
         },

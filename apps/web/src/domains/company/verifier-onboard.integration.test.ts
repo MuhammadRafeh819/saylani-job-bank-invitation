@@ -425,12 +425,24 @@ describe('verifier creates companies', () => {
       jar: secondVerifierJar,
     });
     expect(otherRes.status, JSON.stringify(otherRes.body)).toBe(201);
-    const res = await call(listCompanies, '/api/v1/companies', {
+    const res = await call(listCompanies, '/api/v1/companies?page=1&pageSize=100', {
       method: 'GET',
       jar: verifierJar,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const ids = (res.body.data.items as { id: string }[]).map((c) => c.id);
+    const data = res.body.data as {
+      items: { id: string }[];
+      pagination: { pageCount: number };
+    };
+    const ids = data.items.map((c) => c.id);
+    for (let page = 2; page <= data.pagination.pageCount; page += 1) {
+      const next = await call(listCompanies, `/api/v1/companies?page=${page}&pageSize=100`, {
+        method: 'GET',
+        jar: verifierJar,
+      });
+      expect(next.status, JSON.stringify(next.body)).toBe(200);
+      ids.push(...(next.body.data.items as { id: string }[]).map((c) => c.id));
+    }
     expect(ids).toContain(mine.id);
     // Round 3: verifiers hold company:manage (Nov 8 "verifiers manage
     // companies" model, permissions.test.ts), so the createdBy scope does

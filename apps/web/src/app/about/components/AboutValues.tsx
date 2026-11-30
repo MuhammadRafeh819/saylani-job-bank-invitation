@@ -1,32 +1,26 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Briefcase, FileCheck, GraduationCap, UserCheck } from 'lucide-react';
+import { Briefcase, Building2, ClipboardCheck } from 'lucide-react';
 
 const SERVICES = [
   {
-    title: 'Job matching',
-    desc: 'Candidates are matched with openings through our network of employers.',
+    title: 'Browse job openings',
+    desc: 'Explore current listings from verified employers and filter by location and category.',
     icon: Briefcase,
     color: 'text-[#8CC641]',
   },
   {
-    title: 'Skills assessment',
-    desc: 'We verify education, skills, and experience, ensuring employers find trustworthy candidates.',
-    icon: FileCheck,
-    color: 'text-amber-500',
-  },
-  {
-    title: 'Career counselling',
-    desc: 'One-to-one guidance to help people choose the right path and prepare for the job ahead.',
-    icon: UserCheck,
+    title: 'Verified employers',
+    desc: 'Review opportunities posted by employers whose accounts have been verified.',
+    icon: Building2,
     color: 'text-blue-500',
   },
   {
-    title: 'Training links',
-    desc: 'Not job ready yet? We connect people to Saylani’s educational and vocational training.',
-    icon: GraduationCap,
-    color: 'text-purple-500',
+    title: 'Application progress',
+    desc: 'Applicants can track the status of applications from their account.',
+    icon: ClipboardCheck,
+    color: 'text-amber-500',
   },
 ];
 
@@ -45,7 +39,7 @@ export function AboutValues() {
             What the Job Bank does
           </h2>
           <p className="mt-3 text-base font-medium text-black/80">
-            Four services, working together to get people into steady work.
+            Tools to help job seekers and employers use the platform.
           </p>
         </motion.div>
 
@@ -59,8 +53,7 @@ export function AboutValues() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.5, delay: idx * 0.1 }}
-                whileHover={{ y: -6 }}
-                className="cursor-pointer rounded-2xl border border-gray-100 bg-[#F9F9F9] p-6 shadow-xs transition-shadow hover:border-gray-300 hover:bg-white hover:shadow-md"
+                className="rounded-2xl border border-gray-100 bg-[#F9F9F9] p-6 shadow-xs"
               >
                 <div className="flex size-11 items-center justify-center rounded-xl bg-white shadow-xs">
                   <Icon className={`size-5 ${s.color}`} />

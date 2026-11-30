@@ -157,7 +157,6 @@ describe('0052 recordInterviewOutcomeSchema', () => {
 
 describe('0052 interview outcome state machine', () => {
   const transition = (from: string, event: string) =>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     applicationMachine.transition(from as never, event as never, {}, [] as never);
 
   it('a scheduled interview can be passed or failed', () => {
@@ -189,6 +188,21 @@ describe('0052 interview outcome state machine', () => {
   it('staff can still refer a shortlisted candidate (unchanged)', () => {
     expect(transition('SHORTLISTED', 'REFER')).toBe('FORWARDED');
     expect(transition('INTERVIEW_SCHEDULED', 'REFER')).toBe('FORWARDED');
+  });
+});
+
+describe('applicant-submitted application state', () => {
+  const transition = (from: string, event: string) =>
+    applicationMachine.transition(from as never, event as never, {}, [] as never);
+
+  it('allows staff to shortlist or reject an application awaiting review', () => {
+    expect(transition('APPLIED', 'REVIEW_SHORTLIST')).toBe('SHORTLISTED');
+    expect(transition('APPLIED', 'REVIEW_REJECT')).toBe('REJECTED');
+  });
+
+  it('does not allow interview actions before staff review', () => {
+    expect(() => transition('APPLIED', 'SCHEDULE_INTERVIEW')).toThrow(InvalidTransitionError);
+    expect(() => transition('APPLIED', 'REFER')).toThrow(InvalidTransitionError);
   });
 });
 

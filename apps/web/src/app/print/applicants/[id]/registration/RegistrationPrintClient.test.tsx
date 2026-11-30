@@ -146,7 +146,7 @@ describe('RegistrationPrintClient', () => {
     render(<RegistrationPrintClient applicantId="applicant-id" />);
 
     const photo = await screen.findByAltText('Applicant photo');
-    expect(photo).toHaveAttribute('src', 'https://example.invalid/photo.jpg');
+    expect(photo).toHaveAttribute('src', form.photoDataUrl);
     expect(photo).toHaveClass('registration-print-photo');
 
     // Print stays disabled until the photo has settled, like logo and QR.

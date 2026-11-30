@@ -27,6 +27,7 @@ interface Stage {
 }
 
 const STAGES: Record<string, Stage> = {
+  APPLIED: { label: 'Application submitted · awaiting review', icon: Clock, tone: 'info' },
   SHORTLISTED: { label: 'Shortlisted', icon: TrendingUp, tone: 'info' },
   INTERVIEW_SCHEDULED: { label: 'Interview Scheduled', icon: CalendarCheck, tone: 'warning' },
   INTERVIEW_POSTPONED: { label: 'Interview Postponed', icon: Clock, tone: 'warning' },
@@ -182,7 +183,8 @@ export default async function ApplicantProgressPage() {
           style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
         >
           <p className="text-fg-muted text-sm">
-            No applications yet. Staff will shortlist you for jobs that match your profile.
+            No applications yet. Browse public jobs and apply; Job Bank staff will review each
+            application.
           </p>
         </div>
       ) : (

@@ -6,6 +6,8 @@ import type { Transaction } from '@/lib/db';
 import type { ApplicationStatus } from './index';
 
 export type ApplicationEvent =
+  | 'REVIEW_SHORTLIST'
+  | 'REVIEW_REJECT'
   | 'SCHEDULE_INTERVIEW'
   | 'RESCHEDULE_INTERVIEW'
   | 'POSTPONE_INTERVIEW'
@@ -69,6 +71,8 @@ export const applicationMachine = defineMachine<
   // refer from (see REFER below and the guard in referApplicantToEmployer).
   terminal: ['REJECTED', 'EMPLOYER_REJECTED', 'APPLICANT_REFUSED', 'INTERVIEW_FAILED'],
   transitions: [
+    { from: ['APPLIED'], event: 'REVIEW_SHORTLIST', to: 'SHORTLISTED' },
+    { from: ['APPLIED'], event: 'REVIEW_REJECT', to: 'REJECTED' },
     {
       from: ['SHORTLISTED', ...INTERVIEW_STATES],
       event: 'SCHEDULE_INTERVIEW',

@@ -541,8 +541,14 @@ function RoleSelector({ onSelect }: { onSelect: (role: RoleType) => void }) {
   );
 }
 
-export function LoginForm({ next }: { next: string | null }) {
-  const [role, setRole] = useState<RoleType | null>(null);
+export function LoginForm({
+  next,
+  initialRole,
+}: {
+  next: string | null;
+  initialRole: RoleType | null;
+}) {
+  const [role, setRole] = useState<RoleType | null>(initialRole);
 
   if (!role) {
     return <RoleSelector onSelect={setRole} />;

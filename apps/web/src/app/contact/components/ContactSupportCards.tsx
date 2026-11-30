@@ -1,16 +1,15 @@
 import { ArrowRight } from 'lucide-react';
-import NextLink from 'next/link';
 
 const CARDS = [
   {
     title: 'Applicant Support',
     cta: 'Get Applicant Support',
-    href: '/jobs',
+    href: 'mailto:info@saylanijobbank.org?subject=Applicant%20Support',
   },
   {
     title: 'Employer Support',
     cta: 'Get Employer Support',
-    href: '/contact',
+    href: 'mailto:info@saylanijobbank.org?subject=Employer%20Support',
   },
 ];
 
@@ -33,13 +32,14 @@ export function ContactSupportCards() {
               </p>
             </div>
             <div>
-              <NextLink
+              <a
                 href={card.href}
+                aria-label={card.cta}
                 className="inline-flex h-14 items-center justify-center gap-2.5 rounded-full bg-black px-4 text-[18px] leading-[20px] font-medium text-white transition-colors hover:bg-neutral-800 sm:text-[20px]"
               >
                 {card.cta}
                 <ArrowRight className="size-6" strokeWidth={1.8} />
-              </NextLink>
+              </a>
             </div>
           </div>
         ))}

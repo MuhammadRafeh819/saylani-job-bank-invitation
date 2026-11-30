@@ -205,7 +205,7 @@ export default async function ApplicantHomePage() {
           tone="blue"
           sub={
             myApplications.length > 0
-              ? `${myApplications.filter((a) => a.status === 'SHORTLISTED').length} shortlisted · ${myApplications.length} total`
+              ? `${myApplications.filter((a) => a.status === 'APPLIED').length} awaiting review · ${myApplications.length} total`
               : 'None yet'
           }
         />
@@ -255,6 +255,32 @@ export default async function ApplicantHomePage() {
           </div>
         </div>
       ))}
+
+      {myApplications
+        .filter((a) => a.status === 'APPLIED')
+        .map((app) => (
+          <div
+            key={app.id}
+            className="flex items-start gap-3 rounded-2xl px-5 py-4 text-sm"
+            style={{
+              background: 'var(--primary-soft)',
+              color: 'var(--primary-soft-fg)',
+              border: '1px solid rgba(26,95,172,0.15)',
+            }}
+          >
+            <Briefcase className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">Application received: {app.jobTitle}</p>
+              <p className="mt-0.5 opacity-80">
+                Job Bank staff will review your application. Track updates in{' '}
+                <NextLink href="/applicant/progress" className="font-medium underline">
+                  My Progress
+                </NextLink>
+                .
+              </p>
+            </div>
+          </div>
+        ))}
 
       {myApplications
         .filter((a) => a.status === 'SHORTLISTED')

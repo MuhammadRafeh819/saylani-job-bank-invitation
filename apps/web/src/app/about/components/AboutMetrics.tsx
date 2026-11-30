@@ -1,28 +1,28 @@
-export function AboutMetrics() {
+interface AboutMetricsProps {
+  jobCount: number;
+  partnerCount: number;
+  branchCount: number;
+}
+
+export function AboutMetrics({ jobCount, partnerCount, branchCount }: AboutMetricsProps) {
   const stats = [
     {
-      value: '15,000+',
-      label: 'Verified placements across Pakistan',
-      title: 'Candidates Placed',
+      value: jobCount.toLocaleString('en-PK'),
+      label: 'Public job listings',
+      title: 'Job Listings',
       color: 'text-[#8CC641]',
     },
     {
-      value: '1,200+',
-      label: 'Active registered hiring companies',
-      title: 'Partner Employers',
+      value: partnerCount.toLocaleString('en-PK'),
+      label: 'Employers verified on the platform',
+      title: 'Verified Employers',
       color: 'text-[#0072BB]',
     },
     {
-      value: '94%',
-      label: 'Candidates employed past 6 months',
-      title: 'Retention Rate',
+      value: branchCount.toLocaleString('en-PK'),
+      label: 'Active Saylani branches',
+      title: 'Active Branches',
       color: 'text-[#10261A]',
-    },
-    {
-      value: '100%',
-      label: 'Zero commission, zero charges',
-      title: 'Free Service',
-      color: 'text-[#8CC641]',
     },
   ];
 

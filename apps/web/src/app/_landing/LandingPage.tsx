@@ -9,15 +9,18 @@ import { LatestOpeningsSection } from './components/LatestOpeningsSection';
 import { ProcessSection } from './components/ProcessSection';
 import { StoriesSection } from './components/StoriesSection';
 import { ValuePropBanner } from './components/ValuePropBanner';
+import type { PublicSiteData } from '@/domains/public-site';
 
 interface LandingPageProps {
   signedIn?: boolean;
   dashboardHref?: string;
+  publicData: PublicSiteData;
 }
 
 export default function LandingPage({
   signedIn = false,
   dashboardHref = '/login',
+  publicData,
 }: LandingPageProps) {
   return (
     <div className="relative min-h-screen w-full overflow-x-clip bg-[#F9F9F9] text-black">
@@ -28,10 +31,19 @@ export default function LandingPage({
 
       <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-16 pt-10 lg:gap-[100px]">
         <Navbar signedIn={signedIn} dashboardHref={dashboardHref} />
-        <HeroSection />
+        <HeroSection
+          partners={publicData.partners}
+          partnerCount={publicData.partnerCount}
+          jobs={publicData.jobs}
+          cities={publicData.cities.map((city) => city.label)}
+        />
         <ValuePropBanner />
         <ProcessSection />
-        <LatestOpeningsSection />
+        <LatestOpeningsSection
+          jobs={publicData.jobs}
+          jobCount={publicData.jobCount}
+          openJobCount={publicData.openJobCount}
+        />
         <StoriesSection />
         <FAQSection />
         <CTABanner />

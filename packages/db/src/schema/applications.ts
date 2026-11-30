@@ -1,6 +1,7 @@
 import { index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 export const APPLICATION_STATUSES = [
+  'APPLIED',
   'SHORTLISTED',
   'INTERVIEW_SCHEDULED',
   'INTERVIEW_POSTPONED',

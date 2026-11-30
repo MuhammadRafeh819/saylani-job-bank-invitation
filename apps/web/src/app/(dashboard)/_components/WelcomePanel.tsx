@@ -64,6 +64,7 @@ const ROLE_ACTIONS: Record<
   BRANCH_ADMIN: {
     action1: { label: 'View Applicants', href: '/branch-admin/applicants' },
     action2: { label: 'Add Staff', href: '/branch-admin/staff' },
+    action3: { label: 'Review Applications', href: '/branch-admin/applications' },
   },
   VERIFIER: {
     action1: { label: 'View Companies', href: '/verifier/companies' },
@@ -72,6 +73,7 @@ const ROLE_ACTIONS: Record<
   STAFF: {
     action1: { label: 'View Applicants', href: '/staff/applicants' },
     action2: { label: 'Open Jobs', href: '/staff/jobs' },
+    action3: { label: 'Review Applications', href: '/staff/applications' },
   },
   INTERVIEWER_SCHEDULER: {
     action1: { label: 'View Interviews', href: '/interviewer-scheduler/interviews' },
@@ -686,6 +688,7 @@ export async function WelcomePanel({ role }: { role: Role }) {
       ],
     };
     const INTERVIEW_ACTIVITY: Record<string, { action: string; status: ActivityItem['status'] }> = {
+      APPLIED: { action: 'Applicant applied for a job', status: 'pending' },
       SHORTLISTED: { action: 'Candidate shortlisted', status: 'info' },
       INTERVIEW_SCHEDULED: { action: 'Interview scheduled', status: 'pending' },
       INTERVIEW_POSTPONED: { action: 'Interview postponed', status: 'warning' },
@@ -856,7 +859,7 @@ export async function WelcomePanel({ role }: { role: Role }) {
         icon: Briefcase,
         label: 'Active Applications',
         value: String(activeApplications.length),
-        sub: `${myApplications.filter((a) => a.status === 'SHORTLISTED').length} shortlisted of ${myApplications.length} total`,
+        sub: `${myApplications.filter((a) => a.status === 'APPLIED').length} awaiting review · ${myApplications.length} total`,
         color: '#1a5fac',
       },
       {

@@ -4,15 +4,39 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Search } from 'lucide-react';
 import NextLink from 'next/link';
 import { useState } from 'react';
-import { OPENINGS, TABS } from './openingsData';
+import type { JobSummary } from '@/app/jobs/data';
 
-export function LatestOpeningsSection() {
+function salaryLabel(min: number | null, max: number | null): string {
+  if (min === null && max === null) return 'Salary not disclosed';
+  const format = (amount: number) => `PKR ${amount.toLocaleString('en-PK')}`;
+  if (min !== null && max !== null) return `${format(min)}–${format(max)} / month`;
+  if (min !== null) return `From ${format(min)} / month`;
+  return `Up to ${format(max!)} / month`;
+}
+
+export function LatestOpeningsSection({
+  jobs,
+  jobCount,
+  openJobCount,
+}: {
+  jobs: JobSummary[];
+  jobCount: number;
+  openJobCount: number;
+}) {
   const [activeTab, setActiveTab] = useState('All roles');
   const [query, setQuery] = useState('');
+  const tabs = ['All roles', ...new Set(jobs.map((job) => job.categoryLabel))];
 
-  const filtered = OPENINGS.filter((job) => {
-    if (activeTab !== 'All roles' && job.category !== activeTab) return false;
-    if (query && !job.title.toLowerCase().includes(query.toLowerCase())) return false;
+  const filtered = jobs.filter((job) => {
+    if (activeTab !== 'All roles' && job.categoryLabel !== activeTab) return false;
+    if (
+      query &&
+      ![job.title, job.description, job.categoryLabel, job.companyName, job.location].some(
+        (value) => value.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -30,7 +54,8 @@ export function LatestOpeningsSection() {
             Latest openings
           </h2>
           <p className="text-[16px] leading-[22px] font-medium text-black/60">
-            Roles posted by employers across different industries and skill levels.
+            {openJobCount} currently open {openJobCount === 1 ? 'role' : 'roles'} from verified
+            employers.
           </p>
         </motion.div>
 
@@ -46,7 +71,7 @@ export function LatestOpeningsSection() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {TABS.map((tab) => (
+            {tabs.map((tab) => (
               <motion.button
                 key={tab}
                 type="button"
@@ -69,7 +94,7 @@ export function LatestOpeningsSection() {
           className="mt-2 overflow-hidden rounded-[24px] border border-black/5 bg-white shadow-xs"
         >
           <AnimatePresence mode="popLayout">
-            {filtered.map((job) => (
+            {filtered.slice(0, 4).map((job) => (
               <motion.div
                 key={job.id}
                 layout
@@ -79,7 +104,7 @@ export function LatestOpeningsSection() {
                 transition={{ duration: 0.25 }}
               >
                 <NextLink
-                  href="/jobs"
+                  href={`/jobs?job=${encodeURIComponent(job.id)}`}
                   className="group flex flex-col justify-between gap-3 border-b border-[#E6ECDE] px-7 py-5.5 transition-all duration-200 last:border-b-0 hover:bg-[#F8FAF4] sm:flex-row sm:items-center"
                 >
                   <div className="flex flex-col gap-2 transition-transform duration-200 group-hover:translate-x-1">
@@ -87,7 +112,7 @@ export function LatestOpeningsSection() {
                       {job.title}
                     </h3>
                     <div className="flex flex-wrap items-center gap-2">
-                      {job.tags.map((t) => (
+                      {[job.location, job.categoryLabel, job.jobTypeLabel].map((t) => (
                         <span
                           key={t}
                           className="inline-flex h-7 items-center rounded-full bg-[#F4F5F2] px-3 text-[13px] font-medium text-black/70 transition-colors group-hover:bg-white"
@@ -98,15 +123,20 @@ export function LatestOpeningsSection() {
                     </div>
                   </div>
                   <div className="text-left sm:text-right">
-                    <p className="text-[17px] font-semibold text-[#10261A]">{job.salary}</p>
-                    <p className="text-[13px] text-[#54614F]">per month</p>
+                    <p className="text-[15px] font-semibold text-[#10261A]">
+                      {salaryLabel(job.salaryMin, job.salaryMax)}
+                    </p>
                   </div>
                 </NextLink>
               </motion.div>
             ))}
           </AnimatePresence>
           {filtered.length === 0 && (
-            <p className="px-7 py-12 text-center text-[16px] text-black/60">No openings found.</p>
+            <p className="px-7 py-12 text-center text-[16px] text-black/60">
+              {jobs.length === 0
+                ? 'There are no verified public openings right now. Please check back soon.'
+                : 'No openings match your search.'}
+            </p>
           )}
         </motion.div>
 
@@ -116,7 +146,7 @@ export function LatestOpeningsSection() {
               href="/jobs"
               className="inline-flex h-[52px] items-center gap-2 rounded-full bg-[#8CC641] px-6 text-[15px] font-semibold text-white shadow-xs transition-colors hover:bg-[#7CB337]"
             >
-              View all openings
+              View all {jobCount} openings
               <ArrowRight className="size-[18px]" strokeWidth={2} />
             </NextLink>
           </motion.div>

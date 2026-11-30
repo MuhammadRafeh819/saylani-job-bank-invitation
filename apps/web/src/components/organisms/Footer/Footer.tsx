@@ -22,9 +22,8 @@ const COLUMNS = [
   {
     title: 'Contact',
     items: [
-      { label: '+1 (929) 922-6467', href: 'tel:+19299226467' },
-      { label: 'info@saylanibank.com', href: 'mailto:info@saylanibank.com' },
-      { label: 'A-25, off Bahadur Shah Zafar Road,', href: '#' },
+      { label: 'Contact a branch', href: '/contact' },
+      { label: 'info@saylanijobbank.org', href: 'mailto:info@saylanijobbank.org' },
     ],
   },
 ];
@@ -40,7 +39,7 @@ export function Footer() {
                 <BrandMark />
               </NextLink>
               <p className="max-w-[519px] text-[18px] leading-[24px] font-normal text-black">
-                A free employment service of Saylani Welfare International Trust, connecting skilled
+                An employment service of Saylani Welfare International Trust, connecting skilled
                 people with employers.
               </p>
             </div>
@@ -79,7 +78,7 @@ export function Footer() {
 
         <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
           <p className="text-[16px] leading-[24px] font-normal text-black/60">
-            2025 Saylani Job Bank all rights reserved.
+            {new Date().getFullYear()} Saylani Job Bank all rights reserved.
           </p>
           <div className="flex items-center gap-2 text-[16px] leading-[22px]">
             <NextLink

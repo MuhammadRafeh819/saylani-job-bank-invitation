@@ -11,11 +11,11 @@ const FAQS = [
   },
   {
     q: 'How does matching work?',
-    a: 'We register each applicant and check their education, skills and experience. Eligible candidates are then matched with employers who have posted matching vacancies.',
+    a: 'Complete your applicant profile, browse verified employers’ open jobs, and apply. Job Bank staff review applications before candidates move to the next placement stage.',
   },
   {
     q: 'How long does it take to get placed?',
-    a: 'Placement timelines depend on demand, your trade qualifications, and interview scheduling, typically ranging from a few days to 2 weeks.',
+    a: 'Timelines vary by role, employer requirements, and interview scheduling. We cannot guarantee a placement date.',
   },
   {
     q: 'Who can register as a job seeker?',
@@ -27,7 +27,7 @@ const FAQS = [
   },
   {
     q: 'How do employers post a vacancy?',
-    a: 'Employers register their organization, verify their business profile, and can post vacancies immediately at zero cost.',
+    a: 'Employers register their organization and submit it for verification. Authorized members of verified companies can then post vacancies.',
   },
 ];
 

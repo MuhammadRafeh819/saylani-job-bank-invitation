@@ -386,6 +386,13 @@
       "when": 1795711200000,
       "tag": "0054_security_invariants",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795938471264,
+      "tag": "0055_applied_application_status",
+      "breakpoints": true
     }
   ]
 }

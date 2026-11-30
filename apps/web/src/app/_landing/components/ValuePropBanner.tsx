@@ -51,7 +51,8 @@ export function ValuePropBanner() {
                 alt="Saylani Job Bank Collaboration"
                 width={40}
                 height={32}
-                className="h-auto w-7 object-contain sm:w-9 lg:w-10"
+                className="object-contain"
+                style={{ width: 'auto', height: 'auto' }}
                 unoptimized
               />
             </motion.span>

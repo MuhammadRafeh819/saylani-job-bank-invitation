@@ -9,9 +9,7 @@ import {
   MEDICAL_COVERAGE_LABELS,
   SHIFT_TYPE_LABELS,
 } from '@jobbank/shared';
-// eslint-disable-next-line no-restricted-imports
-import type { JobView } from '@/domains/job/repository';
-import type { JobApplicantReferralView } from '@/domains/job/applicant-referrals';
+import type { JobApplicantReferralView, JobView } from '@/domains/job';
 import { apiFetch, friendlyApiError } from '@/lib/api/client';
 import { Badge, Button, Link } from '@/components/atoms';
 import { Modal, toast } from '@/components/molecules';

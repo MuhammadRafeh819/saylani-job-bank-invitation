@@ -29,6 +29,20 @@ describe('RegisterCompanyDialog', () => {
     replaceMock.mockReset();
   });
 
+  it('describes Industry as a fixed dropdown choice', async () => {
+    const user = userEvent.setup();
+    render(
+      <RegisterCompanyDialog
+        branches={[{ value: '00000000-0000-4000-8000-000000000001', label: 'Karachi branch' }]}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Register Company' }));
+    expect(
+      await screen.findByText(/Choose the industry's fixed dropdown option/),
+    ).toBeInTheDocument();
+  });
+
   it('does not save just because the user reaches the final step', async () => {
     const user = userEvent.setup();
     render(

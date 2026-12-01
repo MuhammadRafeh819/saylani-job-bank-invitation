@@ -90,6 +90,8 @@ describe('JobManagementPanel', () => {
     await user.type(screen.getByRole('textbox', { name: 'Job title' }), savedJob.title);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'RETAIL_SALES');
     await user.type(screen.getByRole('textbox', { name: 'Description' }), savedJob.description);
+    // Rotation is the default shift: the form asks for shift hours.
+    await user.type(screen.getByRole('spinbutton', { name: 'Hours per shift' }), '8');
     await user.click(screen.getByRole('button', { name: 'Create job draft' }));
 
     await waitFor(() => {
@@ -194,10 +196,12 @@ describe('JobManagementPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add job' }));
     expect(screen.getByRole('combobox', { name: 'Shift' })).toHaveValue('ROTATING');
-    expect(screen.queryByRole('option', { name: 'Day shift' })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Day shift' })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Job title' }), savedJob.title);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'RETAIL_SALES');
     await user.type(screen.getByRole('textbox', { name: 'Description' }), savedJob.description);
+    // Rotation is the default shift: the form asks for shift hours.
+    await user.type(screen.getByRole('spinbutton', { name: 'Hours per shift' }), '8');
     await user.click(screen.getByRole('button', { name: 'Create job draft' }));
 
     await waitFor(() => {
@@ -213,7 +217,7 @@ describe('JobManagementPanel', () => {
     expect(createJobSchema.safeParse(apiFetchMock.mock.calls[0]![1].body).success).toBe(true);
   }, 15_000);
 
-  it('collects shift hours for rotating job types before posting', async () => {
+  it('collects shift hours for a rotating shift before posting', async () => {
     const user = userEvent.setup();
     render(
       <JobManagementPanel
@@ -227,7 +231,7 @@ describe('JobManagementPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Add job' }));
     await user.type(screen.getByRole('textbox', { name: 'Job title' }), savedJob.title);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'RETAIL_SALES');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Job type' }), 'ROTATING');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Shift' }), 'ROTATING');
     await user.type(screen.getByRole('textbox', { name: 'Description' }), savedJob.description);
     const submit = screen.getByRole('button', { name: 'Create job draft' });
     expect(screen.getByRole('spinbutton', { name: 'Hours per shift' })).toBeVisible();
@@ -242,7 +246,7 @@ describe('JobManagementPanel', () => {
         `/api/v1/companies/${savedJob.companyId}/jobs`,
         expect.objectContaining({
           method: 'POST',
-          body: expect.objectContaining({ jobType: 'ROTATING', shiftHours: 8 }),
+          body: expect.objectContaining({ shift: 'ROTATING', shiftHours: 8 }),
         }),
       );
     });

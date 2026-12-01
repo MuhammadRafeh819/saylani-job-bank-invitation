@@ -122,4 +122,33 @@ describe('SearchableSelect', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(input).toHaveValue('Saddar');
   });
+
+  it('exposes the full selected label as a tooltip for narrow columns', () => {
+    render(
+      <SearchableSelect
+        aria-label="Skill"
+        value="IND_STITCH"
+        options={[{ value: 'IND_STITCH', label: 'Industrial stitching' }]}
+        onChange={vi.fn()}
+        placeholder="Search for a skill…"
+      />,
+    );
+    expect(screen.getByLabelText('Skill')).toHaveAttribute('title', 'Industrial stitching');
+  });
+
+  it('clears the tooltip while staff type a search', async () => {
+    render(
+      <SearchableSelect
+        aria-label="Skill"
+        value="IND_STITCH"
+        options={[{ value: 'IND_STITCH', label: 'Industrial stitching' }]}
+        onChange={vi.fn()}
+        placeholder="Search for a skill…"
+      />,
+    );
+    const input = screen.getByLabelText('Skill');
+    await userEvent.click(input);
+    await userEvent.type(input, 'weld');
+    expect(input).not.toHaveAttribute('title');
+  });
 });

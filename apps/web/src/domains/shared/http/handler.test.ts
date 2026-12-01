@@ -99,11 +99,12 @@ describe('apiHandler — CSRF origin check', () => {
     });
   }
 
-  it('allows a LAN-IP sign-in whose Origin matches the request URL even when Sec-Fetch-Site says cross-site', async () => {
+  it('allows a LAN-IP sign-in whose Origin matches the Host even when Sec-Fetch-Site says cross-site', async () => {
     const res = await read(
       await route(
-        postTo('http://192.168.0.150:3000/api/v1/auth/login', {
-          origin: 'http://192.168.0.150:3000',
+        postTo('http://localhost:3000/api/v1/auth/login', {
+          host: '10.1.25.122:3000',
+          origin: 'http://10.1.25.122:3000',
           'sec-fetch-site': 'cross-site',
         }),
         noParams,

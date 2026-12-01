@@ -64,6 +64,20 @@ describe('staff-assisted applicant registration', () => {
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     const applicantId = response.body.data.id as string;
     expect(response.body.data.personal.email).toBeNull();
+    const [branchAdmin] = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.email, 'branchadmin.khi@jobbank.local'));
+    const activities = await db
+      .select({ data: schema.notifications.data })
+      .from(schema.notifications)
+      .where(
+        and(
+          eq(schema.notifications.userId, branchAdmin!.id),
+          eq(schema.notifications.type, 'BRANCH_ACTIVITY'),
+        ),
+      );
+    expect(activities.some((activity) => activity.data.applicantId === applicantId)).toBe(true);
 
     const [applicant] = await db
       .select({

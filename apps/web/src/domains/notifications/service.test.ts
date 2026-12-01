@@ -18,6 +18,7 @@ describe('isKnownNotificationType', () => {
       'APPLICANT_REFERRED',
       'MESSAGE',
       'COMPANY_SUSPENDED',
+      'BRANCH_ACTIVITY',
     ]) {
       expect(isKnownNotificationType(type)).toBe(true);
     }

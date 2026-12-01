@@ -84,6 +84,18 @@ describe('TokenRegistrationFlow', () => {
     );
   });
 
+  it('warns staff that token numbers repeat and to check the issue date', async () => {
+    const user = userEvent.setup();
+    apiFetchMock.mockResolvedValue({ data: [issuedToken] });
+    render(<TokenRegistrationFlow {...props} />);
+
+    await user.type(screen.getByPlaceholderText('001'), 'khi-gulshan-007');
+    await user.click(screen.getByRole('button', { name: 'Find token' }));
+
+    await waitFor(() => expect(screen.getByText(/issue date/)).toBeInTheDocument());
+    expect(screen.getByText(/Token numbers repeat every day/)).toBeInTheDocument();
+  });
+
   it('does not offer the form for a completed token', async () => {
     const user = userEvent.setup();
     apiFetchMock.mockResolvedValue({

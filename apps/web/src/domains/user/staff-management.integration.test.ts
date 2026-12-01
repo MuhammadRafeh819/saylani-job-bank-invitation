@@ -467,6 +467,63 @@ describe('staff invitations', () => {
     expect(again.status).toBe(400);
   });
 
+  it('activates an invite without replacing an already signed-in Branch Admin session', async () => {
+    const ba = await signInAdmin('branchadmin.khi@jobbank.local');
+    const email = uniqueEmail('session-isolation');
+    const invited = await call(inviteRoute, '/api/v1/users', {
+      method: 'POST',
+      jar: ba,
+      headers: { 'idempotency-key': crypto.randomUUID() },
+      body: { name: 'Isolated Invitee', email, title: null, role: 'STAFF', branchId: KHI },
+    });
+    expect(invited.status).toBe(201);
+    const token = tokenFrom(lastMailTo(email).text);
+    const [branchAdmin] = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.email, 'branchadmin.khi@jobbank.local'));
+    const assignments = await db
+      .select()
+      .from(schema.userRoles)
+      .where(eq(schema.userRoles.userId, branchAdmin!.id));
+    expect(assignments).toContainEqual(
+      expect.objectContaining({ roleCode: 'BRANCH_ADMIN', branchId: KHI }),
+    );
+    const activities = await db
+      .select()
+      .from(schema.notifications)
+      .where(
+        and(
+          eq(schema.notifications.userId, branchAdmin!.id),
+          eq(schema.notifications.type, 'BRANCH_ACTIVITY'),
+        ),
+      );
+    const activity = activities.find(
+      (notification) =>
+        (notification.data as Record<string, unknown>).staffId === invited.body.data.user.id,
+    );
+    expect(activity?.data).toMatchObject({ section: 'staff' });
+
+    const accepted = await call(acceptInvite, '/api/v1/auth/invitations/accept', {
+      method: 'POST',
+      jar: ba,
+      body: { token, password: 'Strong-pass-123' },
+    });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.data.kind).toBe('activated_without_sign_in');
+    expect(accepted.body.data).not.toHaveProperty('setupToken');
+
+    const currentSession = await call(me, '/api/v1/auth/me', { jar: ba });
+    expect(currentSession.status).toBe(200);
+    expect(currentSession.body.data.roles).toEqual(['BRANCH_ADMIN']);
+
+    const [invitee] = await db
+      .select({ status: schema.users.status })
+      .from(schema.users)
+      .where(eq(schema.users.email, email));
+    expect(invitee?.status).toBe('ACTIVE');
+  });
+
   it('Branch Admins cannot invite outside their branch or above their role; duplicates are refused', async () => {
     const ba = await signInAdmin('branchadmin.khi@jobbank.local');
     const invite = (body: object) =>

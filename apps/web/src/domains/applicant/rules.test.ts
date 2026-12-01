@@ -198,6 +198,26 @@ describe('section rules', () => {
     ).toBe(false);
   });
 
+  it('accepts hours for selected shifts and rejects hours for unselected shifts', () => {
+    const base = {
+      categoryCodes: ['DRIVING'],
+      shifts: ['DAY'],
+      jobTypes: ['FULL_TIME'],
+    };
+    expect(
+      preferencesSchema.safeParse({
+        ...base,
+        shiftHours: { DAY: { startTime: '08:00', endTime: '16:00' } },
+      }).success,
+    ).toBe(true);
+    expect(
+      preferencesSchema.safeParse({
+        ...base,
+        shiftHours: { NIGHT: { startTime: '22:00', endTime: '06:00' } },
+      }).success,
+    ).toBe(false);
+  });
+
   it('needs a note when an identity check fails', () => {
     expect(
       identityVerificationSchema.safeParse({ outcome: 'REJECTED', method: 'DOCUMENT_REVIEW' })

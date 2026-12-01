@@ -8,7 +8,7 @@ import {
   jobSkillsSchema,
   updateJobSchema,
 } from '@jobbank/shared';
-import { jobMachine } from './machine';
+import { jobMachine, publishReadinessIssues } from './machine';
 
 // Regression test for the H9 finding: updateJobSchema used to be
 // createJobSchema.partial(), and zod defaults survive .partial() — so a
@@ -68,25 +68,27 @@ describe('job schemas', () => {
     expect(createJobSchema.safeParse({ ...validCreate, salaryMax: 40_000 }).success).toBe(false);
   });
 
-  it('create rejects a non-rotating shift', () => {
-    expect(createJobSchema.safeParse({ ...validCreate, shift: 'DAY' }).success).toBe(false);
-    expect(createJobSchema.safeParse({ ...validCreate, shift: 'NIGHT' }).success).toBe(false);
+  it('create accepts all shift types', () => {
+    expect(createJobSchema.safeParse({ ...validCreate, shift: 'DAY' }).success).toBe(true);
+    expect(createJobSchema.safeParse({ ...validCreate, shift: 'EVENING' }).success).toBe(true);
+    expect(createJobSchema.safeParse({ ...validCreate, shift: 'NIGHT' }).success).toBe(true);
+    expect(createJobSchema.safeParse({ ...validCreate, shift: 'FLEXIBLE' }).success).toBe(true);
   });
 
-  it('create requires shift hours only when the job type is Rotating', () => {
+  it('create requires shift hours when the shift is Rotating', () => {
     const { shiftHours: _omitted, ...withoutHours } = validCreate;
-    // Full time needs no hours.
-    expect(createJobSchema.safeParse(withoutHours).success).toBe(true);
+    // Non-rotating shifts need no hours.
+    expect(createJobSchema.safeParse({ ...withoutHours, shift: 'DAY' }).success).toBe(true);
     // Rotating needs hours.
-    expect(createJobSchema.safeParse({ ...withoutHours, jobType: 'ROTATING' }).success).toBe(false);
+    expect(createJobSchema.safeParse({ ...withoutHours, shift: 'ROTATING' }).success).toBe(false);
     expect(
-      createJobSchema.safeParse({ ...validCreate, jobType: 'ROTATING', shiftHours: 0 }).success,
+      createJobSchema.safeParse({ ...validCreate, shift: 'ROTATING', shiftHours: 0 }).success,
     ).toBe(false);
     expect(
-      createJobSchema.safeParse({ ...validCreate, jobType: 'ROTATING', shiftHours: 25 }).success,
+      createJobSchema.safeParse({ ...validCreate, shift: 'ROTATING', shiftHours: 25 }).success,
     ).toBe(false);
     expect(
-      createJobSchema.safeParse({ ...validCreate, jobType: 'ROTATING', shiftHours: 12 }).success,
+      createJobSchema.safeParse({ ...validCreate, shift: 'ROTATING', shiftHours: 12 }).success,
     ).toBe(true);
   });
 
@@ -251,6 +253,40 @@ describe('job schemas', () => {
 
 // H16: the staff FORCE_CLOSE transition — the old CLOSE event was
 // EMPLOYER-only, so staff force-close could never succeed.
+describe('job publish readiness', () => {
+  it('allows a valid DRAFT with a saved location and future close date', () => {
+    const now = new Date('2026-12-01T12:00:00Z');
+    expect(
+      publishReadinessIssues({
+        hasLocation: true,
+        closesAt: new Date('2027-01-01T12:00:00Z'),
+        now,
+      }),
+    ).toEqual([]);
+    expect(jobMachine.check('DRAFT', 'PUBLISH', {}, ['EMPLOYER'])).toMatchObject({
+      ok: true,
+      to: 'OPEN',
+    });
+  });
+
+  it('returns specific issues for missing location and past close date', () => {
+    const now = new Date('2026-12-01T12:00:00Z');
+    expect(
+      publishReadinessIssues({
+        hasLocation: false,
+        closesAt: new Date('2026-11-01T12:00:00Z'),
+        now,
+      }),
+    ).toEqual([
+      {
+        path: 'closesAt',
+        message: 'Closing date has passed; set a future date before publishing',
+      },
+      { path: 'location', message: 'Add a work location before publishing' },
+    ]);
+  });
+});
+
 describe('job machine FORCE_CLOSE', () => {
   it('a verifier can force-close an OPEN job', () => {
     expect(jobMachine.check('OPEN', 'FORCE_CLOSE', {}, ['VERIFIER'])).toMatchObject({

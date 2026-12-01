@@ -169,6 +169,7 @@ export function JobManagementPanel({
                   <p className="text-fg-muted text-sm">
                     {job.companyName ? `${job.companyName} · ` : ''}
                     {job.vacancies} vacancies · {JOB_TYPE_LABELS[job.jobType]}
+                    {job.locations[0]?.addressLine ? ` · ${job.locations[0].addressLine}` : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

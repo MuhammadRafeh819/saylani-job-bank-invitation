@@ -23,7 +23,7 @@ import { assertPermission, type Actor } from '@/domains/shared/scope';
 import { assertActiveMasterData } from '@/domains/settings';
 import { db } from '@/lib/db';
 import type { RequestContext } from '@/domains/shared/audit';
-import { jobMachine } from './machine';
+import { jobMachine, publishReadinessIssues } from './machine';
 import { buildJobView, j, jl, jr, js, loadJob, jobsByCompany, type JobView } from './repository';
 import {
   assertCompanyNotSuspended,
@@ -301,19 +301,10 @@ export async function transitionJobStatus(
         .from(jl)
         .where(eq(jl.jobId, jobId))
         .limit(1);
-      const publishIssues: { path: string; message: string }[] = [];
-      if (row.closesAt && row.closesAt.getTime() <= Date.now()) {
-        publishIssues.push({
-          path: 'closesAt',
-          message: 'Closing date has passed; set a future date before publishing',
-        });
-      }
-      if (!location) {
-        publishIssues.push({
-          path: 'location',
-          message: 'Add a work location before publishing',
-        });
-      }
+      const publishIssues: { path: string; message: string }[] = publishReadinessIssues({
+        hasLocation: Boolean(location),
+        closesAt: row.closesAt,
+      });
       try {
         await assertActiveMasterData(tx, 'JOB_CATEGORY', [row.categoryCode], () => 'categoryCode');
       } catch (error) {

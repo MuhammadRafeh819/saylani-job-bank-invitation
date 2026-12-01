@@ -3,11 +3,13 @@ import { ArrowRight } from 'lucide-react';
 const CARDS = [
   {
     title: 'Applicant Support',
+    text: "Need help with your profile, documents, or job application? We're here to guide you.",
     cta: 'Get Applicant Support',
     href: 'mailto:info@saylanijobbank.org?subject=Applicant%20Support',
   },
   {
     title: 'Employer Support',
+    text: 'Looking to hire staff, post vacancies, or manage applications? Our team can help.',
     cta: 'Get Employer Support',
     href: 'mailto:info@saylanijobbank.org?subject=Employer%20Support',
   },
@@ -27,8 +29,7 @@ export function ContactSupportCards() {
                 {card.title}
               </h3>
               <p className="max-w-[585px] text-[16px] leading-[16px] font-medium text-black">
-                Need help with your profile, documents, or job application? We&apos;re here to guide
-                you.
+                {card.text}
               </p>
             </div>
             <div>

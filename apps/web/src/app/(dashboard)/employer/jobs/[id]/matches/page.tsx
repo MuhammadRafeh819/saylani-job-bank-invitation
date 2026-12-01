@@ -30,6 +30,7 @@ export default async function EmployerJobMatchesPage({
     return (
       <MatchesShortlist
         jobId={job.id}
+        jobStatus={job.status}
         matches={matches}
         page={page}
         pageSize={PAGE_SIZE}

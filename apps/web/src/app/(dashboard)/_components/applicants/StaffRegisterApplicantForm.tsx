@@ -2,9 +2,9 @@
 
 import {
   ASSISTED_REGISTRATION_GENDERS,
+  APPLICANT_JOB_TYPES,
   GENDER_LABELS,
   JOB_TYPE_LABELS,
-  JOB_TYPES,
   LANGUAGE_PROFICIENCIES,
   LANGUAGE_PROFICIENCY_LABELS,
   SHIFT_LABELS,
@@ -16,6 +16,8 @@ import {
   type ApplicantStatus,
   type ApplicantTokenView,
   type Gender,
+  type JobType,
+  type Shift,
 } from '@jobbank/shared';
 import {
   ArrowLeft,
@@ -42,6 +44,7 @@ import {
 } from '@/components/molecules';
 import type { ApplicantStaffView, PresignedDocument } from '@/domains/applicant';
 import { ApiClientError, apiFetch } from '@/lib/api/client';
+import { formatDate } from '@/lib/format/date';
 import { putWithProgress } from '@/lib/upload/put-with-progress';
 import { errorMessage, toFieldErrors, type FieldErrors } from './form';
 import { PhotoCapture, type CapturedPhoto } from './PhotoCapture';
@@ -85,7 +88,8 @@ type CertificationRow = {
 interface Props {
   branches: SelectOption[];
   cities: SelectOption[];
-  areas: SelectOption[];
+  /** Areas carry their city code so the picker can show one city at a time. */
+  areas: (SelectOption & { cityCode?: string })[];
   educationLevels: SelectOption[];
   skills: SelectOption[];
   languages: SelectOption[];
@@ -147,6 +151,9 @@ export function StaffRegisterApplicantForm({
   const editing = Boolean(applicant);
   const [review, setReview] = useState(false);
   const [saving, setSaving] = useState(false);
+  // 3.8: the save can take ~30s (registration + photo upload). The button
+  // shows which stage it is in instead of one generic spinner.
+  const [savingStage, setSavingStage] = useState<'register' | 'photo'>('register');
   const [registered, setRegistered] = useState<{
     id: string;
     fullName: string;
@@ -224,16 +231,19 @@ export function StaffRegisterApplicantForm({
   const [preferences, setPreferences] = useState<{
     categoryCodes: string[];
     minSalaryPkr: string;
-    shifts: string[];
-    jobTypes: string[];
+    shifts: Shift[];
+    jobTypes: Exclude<JobType, 'ROTATING'>[];
+    shiftHours: Partial<Record<Shift, { startTime: string; endTime: string }>>;
     availableFrom: string;
   }>({
     categoryCodes: applicant?.preferences?.categoryCodes ?? [],
     minSalaryPkr: applicant?.preferences?.minSalaryPkr?.toString() ?? '',
     shifts: applicant?.preferences?.shifts ?? [],
-    jobTypes: applicant?.preferences?.jobTypes ?? [],
+    jobTypes: applicant?.preferences?.jobTypes.filter((jobType) => jobType !== 'ROTATING') ?? [],
+    shiftHours: applicant?.preferences?.shiftHours ?? {},
     availableFrom: applicant?.preferences?.availableFrom ?? '',
   });
+  const hadLegacyRotatingJobType = applicant?.preferences?.jobTypes.includes('ROTATING') ?? false;
   const [form, setForm] = useState({
     branchId: token?.branchId ?? applicant?.branch?.id ?? branches[0]?.value ?? '',
     fullName: token?.applicantName ?? applicant?.personal.fullName ?? '',
@@ -320,6 +330,12 @@ export function StaffRegisterApplicantForm({
         ? {
             ...preferences,
             minSalaryPkr: preferences.minSalaryPkr ? Number(preferences.minSalaryPkr) : null,
+            shiftHours: Object.fromEntries(
+              preferences.shifts.flatMap((shift) => {
+                const hours = preferences.shiftHours[shift];
+                return hours && (hours.startTime || hours.endTime) ? [[shift, hours]] : [];
+              }),
+            ),
             // Merge (2026-11-10): willingRadiusM was dropped by HEAD migration 0036.
             willingRadiusM: null,
             availableFrom: preferences.availableFrom || null,
@@ -403,6 +419,7 @@ export function StaffRegisterApplicantForm({
       return;
     }
     setSaving(true);
+    setSavingStage('register');
     setAlert(null);
     try {
       if (applicant) {
@@ -416,6 +433,7 @@ export function StaffRegisterApplicantForm({
         return;
       }
 
+      setSavingStage('register');
       const { data } = await apiFetch<{
         id: string;
         personal: { fullName: string };
@@ -427,6 +445,9 @@ export function StaffRegisterApplicantForm({
         body: payload,
         idempotencyKey: crypto.randomUUID(),
       });
+      setSavingStage('photo');
+      const photoStatus = photo ? await uploadPhoto(data.id, photo) : 'skipped';
+      setSavingStage('register');
       setRegistered({
         id: data.id,
         fullName: data.personal.fullName,
@@ -434,7 +455,7 @@ export function StaffRegisterApplicantForm({
         branchName: data.branch?.name ?? null,
         status: data.status,
         tokenCode: token?.tokenCode ?? null,
-        photoStatus: photo ? await uploadPhoto(data.id, photo) : 'skipped',
+        photoStatus,
       });
     } catch (error) {
       if (error instanceof ApiClientError && error.issues.length > 0) {
@@ -457,6 +478,13 @@ export function StaffRegisterApplicantForm({
     'Not assigned';
   const selectedCity = cities.find((city) => city.value === form.cityCode)?.label;
   const selectedArea = areas.find((area) => area.value === form.areaCode)?.label;
+  // Areas are city-scoped: the picker shows only the selected city's areas,
+  // and any remaining same-name duplicates collapse to one entry (issue 3.5 —
+  // "Defence (DHA)" used to appear twice). Areas without a city code only
+  // show before a city is chosen.
+  const areaOptions = areas
+    .filter((area) => !form.cityCode || area.cityCode === form.cityCode)
+    .filter((area, index, list) => list.findIndex((other) => other.label === area.label) === index);
 
   if (registered) {
     return (
@@ -477,7 +505,9 @@ export function StaffRegisterApplicantForm({
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-fg-muted">Registration reference</dt>
-            <dd className="text-fg font-medium">{registered.reference}</dd>
+            <dd className="text-fg font-medium">
+              {registered.reference || registered.id || 'Not available'}
+            </dd>
           </div>
           <div>
             <dt className="text-fg-muted">Assigned branch</dt>
@@ -521,7 +551,7 @@ export function StaffRegisterApplicantForm({
   }
 
   return (
-    <form className="grid gap-6" onSubmit={submit} noValidate ref={formRef}>
+    <form className="grid w-full min-w-0 gap-6" onSubmit={submit} noValidate ref={formRef}>
       {alert && (
         <p role="alert" className="bg-danger-soft text-danger-soft-fg rounded-lg px-4 py-3 text-sm">
           {alert}
@@ -631,7 +661,7 @@ export function StaffRegisterApplicantForm({
               the photo stays first in the DOM, so it still shows on top. */}
           <section
             id="section-personal"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 items-start gap-4 rounded-xl border p-5 sm:grid-cols-[minmax(0,1fr)_148px]"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 items-start gap-4 rounded-xl border p-5 sm:grid-cols-[minmax(0,1fr)_148px]"
           >
             {!editing && (
               <div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end">
@@ -684,6 +714,7 @@ export function StaffRegisterApplicantForm({
               >
                 <Input
                   value={form.fatherName}
+                  placeholder="Father's or husband's full name"
                   onChange={(event) => set({ fatherName: event.target.value })}
                 />
               </FormField>
@@ -770,7 +801,7 @@ export function StaffRegisterApplicantForm({
               ) : (
                 <PhoneInput
                   value={form.phone}
-                  onChange={(value) => set({ phone: value.e164 ?? '' })}
+                  onChange={(value) => set({ phone: value.e164 ?? value.national })}
                 />
               )}
             </FormField>
@@ -813,7 +844,7 @@ export function StaffRegisterApplicantForm({
               >
                 <Select
                   value={form.cityCode}
-                  onChange={(event) => set({ cityCode: event.target.value })}
+                  onChange={(event) => set({ cityCode: event.target.value, areaCode: '' })}
                   options={cities}
                   placeholder="Choose a city"
                 />
@@ -826,7 +857,7 @@ export function StaffRegisterApplicantForm({
                 <SearchableSelect
                   value={form.areaCode}
                   onChange={(areaCode) => set({ areaCode })}
-                  options={areas}
+                  options={areaOptions}
                   placeholder="Type to search an area"
                 />
               </FormField>
@@ -906,15 +937,19 @@ export function StaffRegisterApplicantForm({
                   error={errors[`education.items.${index}.completionYear`]}
                 >
                   <Input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="e.g. 2011"
                     value={item.completionYear}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
                       setEducation((rows) =>
                         rows.map((row, i) =>
-                          i === index ? { ...row, completionYear: event.target.value } : row,
+                          i === index ? { ...row, completionYear: digits } : row,
                         ),
-                      )
-                    }
+                      );
+                    }}
                   />
                 </FormField>
                 <FormField
@@ -1169,7 +1204,7 @@ export function StaffRegisterApplicantForm({
             {skillsList.map((item, index) => (
               <div
                 key={index}
-                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
+                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[3fr_1fr_1fr_auto]"
               >
                 {/* Fiverr-style search bar: staff type the skill, the list
                     narrows to matches, and picking one stores its code.
@@ -1178,6 +1213,7 @@ export function StaffRegisterApplicantForm({
                   value={item.skillCode}
                   options={skills}
                   placeholder="Search for a skill…"
+                  aria-label="Skill"
                   startAdornment={<Search aria-hidden="true" />}
                   onChange={(skillCode) =>
                     setSkillsList((rows) =>
@@ -1187,11 +1223,12 @@ export function StaffRegisterApplicantForm({
                 />
                 <Select
                   value={item.level}
+                  aria-label="Skill level"
                   options={SKILL_LEVELS.map((level) => ({
                     value: level,
                     label: SKILL_LEVEL_LABELS[level],
                   }))}
-                  placeholder="Level"
+                  placeholder="Skill level"
                   onChange={(event) =>
                     setSkillsList((rows) =>
                       rows.map((row, i) =>
@@ -1202,10 +1239,11 @@ export function StaffRegisterApplicantForm({
                 />
                 <Input
                   type="number"
+                  aria-label="Years of experience for this skill"
                   min={0}
                   max={50}
                   value={item.years}
-                  placeholder="Years"
+                  placeholder="Years of experience"
                   onChange={(event) =>
                     setSkillsList((rows) =>
                       rows.map((row, i) =>
@@ -1243,7 +1281,7 @@ export function StaffRegisterApplicantForm({
             {languagesList.map((item, index) => (
               <div
                 key={index}
-                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-3 sm:grid-cols-[1fr_1fr_auto]"
+                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-3 sm:grid-cols-2 sm:items-end"
               >
                 <Select
                   value={item.languageCode}
@@ -1275,6 +1313,7 @@ export function StaffRegisterApplicantForm({
                 <Button
                   type="button"
                   variant="ghost"
+                  className="justify-self-end sm:col-span-2"
                   leftIcon={<Trash2 />}
                   onClick={() => setLanguagesList((rows) => rows.filter((_, i) => i !== index))}
                 >
@@ -1353,9 +1392,10 @@ export function StaffRegisterApplicantForm({
                       }
                     />
                   </FormField>
-                  <div className="flex items-end justify-between">
+                  <div className="flex items-end justify-between gap-3">
                     <FormField
                       label="Expires month"
+                      className="min-w-0 flex-1"
                       id={fieldControlId(`certifications.items.${index}.expiresMonth`)}
                       error={errors[`certifications.items.${index}.expiresMonth`]}
                     >
@@ -1510,6 +1550,73 @@ export function StaffRegisterApplicantForm({
                 />
               </FormField>
             </div>
+            {preferences.shifts.length > 0 && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {preferences.shifts.map((shift) => {
+                  const hours = preferences.shiftHours[shift] ?? { startTime: '', endTime: '' };
+                  return (
+                    <fieldset
+                      key={shift}
+                      className="border-border grid gap-3 rounded-lg border p-3"
+                    >
+                      <legend className="text-fg px-1 text-sm font-medium">
+                        {SHIFT_LABELS[shift]} shift hours
+                      </legend>
+                      <FormField
+                        label={`${SHIFT_LABELS[shift]} start time`}
+                        id={fieldControlId(`preferences.shiftHours.${shift}.startTime`)}
+                        error={errors[`preferences.shiftHours.${shift}.startTime`]}
+                      >
+                        <Input
+                          type="time"
+                          value={hours.startTime}
+                          onChange={(event) =>
+                            setPreferences((current) => ({
+                              ...current,
+                              shiftHours: {
+                                ...current.shiftHours,
+                                [shift]: {
+                                  ...(current.shiftHours[shift] ?? {
+                                    startTime: '',
+                                    endTime: '',
+                                  }),
+                                  startTime: event.target.value,
+                                },
+                              },
+                            }))
+                          }
+                        />
+                      </FormField>
+                      <FormField
+                        label={`${SHIFT_LABELS[shift]} end time`}
+                        id={fieldControlId(`preferences.shiftHours.${shift}.endTime`)}
+                        error={errors[`preferences.shiftHours.${shift}.endTime`]}
+                      >
+                        <Input
+                          type="time"
+                          value={hours.endTime}
+                          onChange={(event) =>
+                            setPreferences((current) => ({
+                              ...current,
+                              shiftHours: {
+                                ...current.shiftHours,
+                                [shift]: {
+                                  ...(current.shiftHours[shift] ?? {
+                                    startTime: '',
+                                    endTime: '',
+                                  }),
+                                  endTime: event.target.value,
+                                },
+                              },
+                            }))
+                          }
+                        />
+                      </FormField>
+                    </fieldset>
+                  );
+                })}
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <fieldset>
                 <legend className="text-fg mb-2 text-sm font-medium">Shifts</legend>
@@ -1519,20 +1626,25 @@ export function StaffRegisterApplicantForm({
                     label={SHIFT_LABELS[shift]}
                     checked={preferences.shifts.includes(shift)}
                     onCheckedChange={(checked) =>
-                      setPreferences((current) => ({
-                        ...current,
-                        shifts:
-                          checked === true
-                            ? [...current.shifts, shift]
-                            : current.shifts.filter((value) => value !== shift),
-                      }))
+                      setPreferences((current) => {
+                        const shiftHours = { ...current.shiftHours };
+                        if (checked !== true) delete shiftHours[shift];
+                        return {
+                          ...current,
+                          shifts:
+                            checked === true
+                              ? [...current.shifts, shift]
+                              : current.shifts.filter((value) => value !== shift),
+                          shiftHours,
+                        };
+                      })
                     }
                   />
                 ))}
               </fieldset>
               <fieldset>
                 <legend className="text-fg mb-2 text-sm font-medium">Job types</legend>
-                {JOB_TYPES.map((jobType) => (
+                {APPLICANT_JOB_TYPES.map((jobType) => (
                   <Checkbox
                     key={jobType}
                     label={JOB_TYPE_LABELS[jobType]}
@@ -1548,6 +1660,12 @@ export function StaffRegisterApplicantForm({
                     }
                   />
                 ))}
+                {hadLegacyRotatingJobType && (
+                  <p className="text-fg-muted text-xs">
+                    Rotating is now a shift, not a job type. Your saved preference will only change
+                    if you submit this form.
+                  </p>
+                )}
               </fieldset>
             </div>
           </section>
@@ -1555,8 +1673,8 @@ export function StaffRegisterApplicantForm({
               bottom of a long form. It now lives in a sticky bar, so staff
               can review without scrolling back up — this is the only button
               with this name, so existing tests still find exactly one. */}
-          <div className="border-border bg-surface shadow-card sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-            <p className="text-fg-muted text-sm">
+          <div className="border-border bg-surface shadow-card sticky bottom-3 z-10 flex w-full min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border p-3 pl-12">
+            <p className="text-fg-muted min-w-0 flex-1 basis-64 text-sm">
               {editing
                 ? 'Check the details, then review the update.'
                 : photo
@@ -1602,6 +1720,18 @@ export function StaffRegisterApplicantForm({
                 <div>
                   <dt className="text-fg-muted">CNIC</dt>
                   <dd>{form.cnic}</dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Father&apos;s / husband&apos;s name</dt>
+                  <dd>{form.fatherName || 'Not provided'}</dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Date of birth</dt>
+                  <dd>{form.dateOfBirth || 'Not provided'}</dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Gender</dt>
+                  <dd>{form.gender ? GENDER_LABELS[form.gender] : 'Not provided'}</dd>
                 </div>
                 <div>
                   <dt className="text-fg-muted">Mobile</dt>
@@ -1658,6 +1788,154 @@ export function StaffRegisterApplicantForm({
                 </div>
               </dl>
             </div>
+            <div className="border-border grid gap-2 border-t pt-4">
+              <h3 className="text-fg text-sm font-semibold">Education</h3>
+              {education.length ? (
+                <ul className="grid gap-3 text-sm">
+                  {education.map((item, index) => (
+                    <li key={item.id ?? index} className="border-border rounded-lg border p-3">
+                      <p className="font-medium">
+                        {educationLevels.find((level) => level.value === item.levelCode)?.label ??
+                          item.levelCode}
+                      </p>
+                      <p className="text-fg-muted">
+                        {[item.institution, item.fieldOfStudy, item.completionYear || null]
+                          .filter(Boolean)
+                          .join(' · ') || 'Details not provided'}
+                      </p>
+                      {item.grade && <p className="text-fg-muted">Grade / marks: {item.grade}</p>}
+                      {item.isCurrent && <p className="text-fg-muted">Currently studying</p>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-fg-muted text-sm">No education added.</p>
+              )}
+            </div>
+            <div className="border-border grid gap-2 border-t pt-4">
+              <h3 className="text-fg text-sm font-semibold">Work experience</h3>
+              {hasNoExperience ? (
+                <p className="text-fg-muted text-sm">No work experience (fresher).</p>
+              ) : experience.length ? (
+                <ul className="grid gap-3 text-sm">
+                  {experience.map((item, index) => (
+                    <li key={item.id ?? index} className="border-border rounded-lg border p-3">
+                      <p className="font-medium">
+                        {item.jobTitle} — {item.employerName}
+                      </p>
+                      <p className="text-fg-muted">
+                        {[item.startMonth, item.isCurrent ? 'Current' : item.endMonth]
+                          .filter(Boolean)
+                          .join(' — ')}
+                      </p>
+                      {item.description && <p className="text-fg-muted">{item.description}</p>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-fg-muted text-sm">No experience added.</p>
+              )}
+            </div>
+            <div className="border-border grid gap-2 border-t pt-4">
+              <h3 className="text-fg text-sm font-semibold">Skills, languages & certificates</h3>
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-fg-muted">Skills</dt>
+                  <dd>
+                    {skillsList
+                      .filter((item) => item.skillCode)
+                      .map((item) => {
+                        const skill = skills.find(
+                          (option) => option.value === item.skillCode,
+                        )?.label;
+                        const level =
+                          SKILL_LEVEL_LABELS[item.level as keyof typeof SKILL_LEVEL_LABELS];
+                        return [skill, level, item.years ? `${item.years} years` : null]
+                          .filter(Boolean)
+                          .join(' · ');
+                      })
+                      .join('; ') || 'No skills added'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Languages</dt>
+                  <dd>
+                    {languagesList
+                      .filter((item) => item.languageCode)
+                      .map((item) =>
+                        [
+                          languages.find((option) => option.value === item.languageCode)?.label ??
+                            item.languageCode,
+                          LANGUAGE_PROFICIENCY_LABELS[
+                            item.proficiency as keyof typeof LANGUAGE_PROFICIENCY_LABELS
+                          ],
+                        ]
+                          .filter(Boolean)
+                          .join(' · '),
+                      )
+                      .join('; ') || 'No languages added'}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-fg-muted">Certificates</dt>
+                  <dd>
+                    {certifications
+                      .map((item) =>
+                        [item.name, item.issuer, item.issuedMonth, item.expiresMonth]
+                          .filter(Boolean)
+                          .join(' · '),
+                      )
+                      .filter(Boolean)
+                      .join('; ') || 'No certificates added'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div className="border-border grid gap-2 border-t pt-4">
+              <h3 className="text-fg text-sm font-semibold">Job preferences</h3>
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-fg-muted">Preferred categories</dt>
+                  <dd>
+                    {preferences.categoryCodes
+                      .map(
+                        (code) => categories.find((option) => option.value === code)?.label ?? code,
+                      )
+                      .join(', ') || 'Any'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Minimum monthly salary</dt>
+                  <dd>
+                    {preferences.minSalaryPkr
+                      ? `PKR ${Number(preferences.minSalaryPkr).toLocaleString('en-PK')}`
+                      : 'Flexible'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Available from</dt>
+                  <dd>
+                    {preferences.availableFrom ? formatDate(preferences.availableFrom) : 'Now'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Shifts</dt>
+                  <dd>
+                    {preferences.shifts
+                      .map((shift) => (SHIFT_LABELS as Record<string, string>)[shift])
+                      .join(', ') || 'Any'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-fg-muted">Job types</dt>
+                  <dd>
+                    {preferences.jobTypes
+                      .map((jobType) => (JOB_TYPE_LABELS as Record<string, string>)[jobType])
+                      .join(', ') || 'Any'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </div>
           <p className="bg-info-soft text-info-soft-fg rounded-lg px-4 py-3 text-sm">
             {applicant
@@ -1682,9 +1960,22 @@ export function StaffRegisterApplicantForm({
               )}
             </div>
             <Button type="submit" loading={saving} leftIcon={applicant ? <Check /> : <UserPlus />}>
-              {applicant ? 'Update Profile' : 'Register job seeker'}
+              {saving
+                ? applicant
+                  ? 'Saving profile…'
+                  : savingStage === 'photo'
+                    ? 'Uploading photo…'
+                    : 'Saving registration…'
+                : applicant
+                  ? 'Update Profile'
+                  : 'Register job seeker'}
             </Button>
           </div>
+          {saving && (
+            <p className="text-fg-muted text-sm" role="status">
+              Saving can take up to a minute — please keep this page open.
+            </p>
+          )}
         </section>
       )}
     </form>

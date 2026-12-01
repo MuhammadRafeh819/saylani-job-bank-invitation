@@ -404,12 +404,7 @@ export function PhotoCapture({
 
   return (
     <div className="grid w-[148px] shrink-0 gap-2">
-      <p className="text-fg text-sm font-medium">
-        Applicant photo{' '}
-        <span className="text-danger-soft-fg" aria-hidden="true">
-          *
-        </span>
-      </p>
+      <p className="text-fg text-sm font-medium">Applicant photo</p>
       <div className="border-border bg-surface relative aspect-[35/45] w-[148px] overflow-hidden rounded-lg border">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -572,6 +567,18 @@ export function PhotoCapture({
           >
             Upload a photo
           </Button>
+          {!error && !skipped && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              fullWidth
+              onClick={() => onSkippedChange(true)}
+              disabled={disabled}
+            >
+              Continue without a photo
+            </Button>
+          )}
         </>
       )}
 

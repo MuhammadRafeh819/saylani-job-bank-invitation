@@ -436,27 +436,43 @@ export async function WelcomePanel({ role }: { role: Role }) {
     // 2026-11-14: verification moved to the Branch Admin, so the verifier
     // dashboard no longer shows the queue (listQueue needs company:verify).
     // It shows registration work instead: companies in their branch by
-    // status, and their own monthly field-visit registrations.
-    const [r_all, r_draft, r_verified, recentCompanies] = await Promise.all([
-      listCompanies(actor, minQ('createdAt')),
-      listCompanies(actor, minQ('createdAt', { status: 'DRAFT' })),
-      listCompanies(actor, minQ('createdAt', { status: 'VERIFIED' })),
-      listCompanies(actor, { ...minQ('createdAt'), pageSize: 5, limit: 5 }),
-    ]);
+    // status, and their own monthly field-visit registrations. "Awaiting
+    // review" covers every status that is still waiting on a Branch Admin
+    // decision (drafts, submitted, under review, resubmitted) — not just
+    // drafts.
+    const [r_all, r_draft, r_submitted, r_under, r_resubmitted, r_verified, recentCompanies] =
+      await Promise.all([
+        listCompanies(actor, minQ('createdAt')),
+        listCompanies(actor, minQ('createdAt', { status: 'DRAFT' })),
+        listCompanies(actor, minQ('createdAt', { status: 'SUBMITTED' })),
+        listCompanies(actor, minQ('createdAt', { status: 'UNDER_VERIFICATION' })),
+        listCompanies(actor, minQ('createdAt', { status: 'RESUBMITTED' })),
+        listCompanies(actor, minQ('createdAt', { status: 'VERIFIED' })),
+        listCompanies(actor, { ...minQ('createdAt'), pageSize: 5, limit: 5 }),
+      ]);
     const total = r_all.pagination.total;
-    const draft = r_draft.pagination.total;
+    const awaiting =
+      r_draft.pagination.total +
+      r_submitted.pagination.total +
+      r_under.pagination.total +
+      r_resubmitted.pagination.total;
     const verified = r_verified.pagination.total;
     main = {
       icon: Building2,
       label: 'Companies Registered',
       value: fmt(total),
       trend: {
-        dir: draft > 0 ? 'down' : 'up',
-        text: draft > 0 ? `${draft} awaiting Branch Admin review` : 'All reviewed',
+        dir: awaiting > 0 ? 'down' : 'up',
+        text: awaiting > 0 ? `${awaiting} awaiting Branch Admin review` : 'All reviewed',
       },
       subTitle: 'Registration Breakdown',
       subItems: [
-        { icon: Clock, label: 'Draft — awaiting review', value: fmt(draft), status: 'active' },
+        {
+          icon: Clock,
+          label: 'Awaiting review',
+          value: fmt(awaiting),
+          status: 'active',
+        },
         { icon: CheckCircle2, label: 'Verified', value: fmt(verified), status: 'active' },
         { icon: Building2, label: 'Total', value: fmt(total), status: 'inactive' },
       ],
@@ -465,7 +481,7 @@ export async function WelcomePanel({ role }: { role: Role }) {
       {
         icon: Clock,
         label: 'Awaiting Review',
-        value: fmt(draft),
+        value: fmt(awaiting),
         sub: 'with the Branch Admin',
         color: '#b45309',
       },
@@ -483,7 +499,7 @@ export async function WelcomePanel({ role }: { role: Role }) {
         {
           icon: Clock,
           label: 'Awaiting Review',
-          current: draft,
+          current: awaiting,
           total: Math.max(total, 1),
           color: '#b45309',
         },
@@ -743,11 +759,9 @@ export async function WelcomePanel({ role }: { role: Role }) {
     const jobItems: DashMain['subItems'] = activeJobs.slice(0, 4).map((j) => ({
       icon: Briefcase as LucideIcon,
       label: j.title,
-      value: j.vacancies != null ? `${j.vacancies} slots` : 'Open',
+      value: j.vacancies != null ? `${j.vacancies} slot${j.vacancies === 1 ? '' : 's'}` : 'Open',
       status: 'active' as const,
     }));
-    while (jobItems.length < 4)
-      jobItems.push({ icon: Briefcase, label: '—', value: '—', status: 'inactive' as const });
     main = {
       icon: Building2,
       label: 'Active Job Postings',
@@ -1082,18 +1096,15 @@ export async function WelcomePanel({ role }: { role: Role }) {
                       <div className="min-w-0">
                         {/* No truncate: "Verified Companies" was cut to
                             "Verified Co..." in the half-width card. The
-                            label wraps to a second line instead. */}
+                            label wraps to a second line instead. The
+                            sub-status word ("Active"/"Inactive") is gone:
+                            it mislabeled neutral totals like "Total 12"
+                            as "Inactive". */}
                         <p
                           className="text-xs leading-snug font-semibold"
                           style={{ color: 'var(--fg)' }}
                         >
                           {sub.label}
-                        </p>
-                        <p
-                          className="text-xs font-bold"
-                          style={{ color: sub.status === 'active' ? '#0d7a3e' : '#6b7d74' }}
-                        >
-                          {sub.status === 'active' ? 'Active' : 'Inactive'}
                         </p>
                       </div>
                     </div>
@@ -1161,7 +1172,7 @@ export async function WelcomePanel({ role }: { role: Role }) {
                       </div>
                     </div>
                     <p className="ml-11 text-xs" style={{ color: 'var(--fg-muted)' }}>
-                      {item.current}/{item.total} complete
+                      {item.current} / {item.total} complete
                     </p>
                   </div>
                 );

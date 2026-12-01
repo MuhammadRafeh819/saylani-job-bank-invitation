@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import NextLink from 'next/link';
 import type { ElementType, ReactNode } from 'react';
+import { ShareJobButton } from './ShareJobButton';
 
 /**
  * Audit 2026-11-11 (M-30): the rich job-detail rendering, extracted from the
@@ -201,6 +202,7 @@ export function JobDetailView({
               {catLabel(job.categoryCode)}
             </p>
           </div>
+          <ShareJobButton jobId={job.id} jobTitle={job.title} />
         </header>
       </div>
 

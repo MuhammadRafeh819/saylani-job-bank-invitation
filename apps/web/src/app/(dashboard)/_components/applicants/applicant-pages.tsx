@@ -10,6 +10,7 @@ import {
 import { requireRole } from '@/domains/auth';
 import { listBranches, listBranchOptions } from '@/domains/branch';
 import { isReferrableApplicant } from '@/domains/job';
+import { listJobReferralsForApplicant } from '@/domains/job';
 import { listMatchedJobsForStaff } from '@/domains/matching';
 import { listApplicationsForApplicant } from '@/domains/placement';
 import { listMasterData } from '@/domains/settings';
@@ -93,8 +94,13 @@ export async function ApplicantListPage({
           the create-mode entry for roles allowed to register applicants.
         */}
         {registerBasePath && (
-          <Button asChild>
-            <Link href={`${registerBasePath}/register-from-token`}>Register from token</Link>
+          <Button asChild className="max-w-full whitespace-nowrap">
+            <Link
+              className="max-w-full whitespace-nowrap"
+              href={`${registerBasePath}/register-from-token`}
+            >
+              Register from token
+            </Link>
           </Button>
         )}
       </header>
@@ -102,7 +108,10 @@ export async function ApplicantListPage({
         rows={data}
         meta={meta}
         sort={{ id: query.sort.field, direction: query.sort.direction }}
-        branches={branches.map((b) => ({ value: b.id, label: b.name }))}
+        branches={branches.map((b: { id: string; name: string }) => ({
+          value: b.id,
+          label: b.name,
+        }))}
         skills={skills.map((s) => ({ value: s.code, label: s.label }))}
         cities={cities.map((c) => ({ value: c.code, label: c.label, id: c.id }))}
         areas={areas.map((a) => ({ value: a.code, label: a.label, parentId: a.parentId }))}
@@ -148,21 +157,25 @@ export async function ApplicantDetailPage({
   // AI-ranked jobs for referral: only when this staff member may refer jobs
   // and this applicant may receive one. The domain function re-checks both.
   const canReferMatchedJobs = hasPermission(actor, 'job:refer') && isReferrableApplicant(applicant);
-  const [labels, branches, openJobs, existingApplications, matchedJobs] = await Promise.all([
-    profileLabels(),
-    applicant.can.transfer
-      ? listBranchOptions(applicant.address?.location ?? { lat: 30.3753, lng: 69.3451 })
-      : Promise.resolve([]),
-    openJobsPromise,
-    // Applications are loaded for shortlisting AND for interview
-    // scheduling: the Interviewer and Scheduler role cannot shortlist
-    // (no match_case:manage) but needs the list to reach the
-    // schedule/update dialogs on the detail page.
-    applicant.can.shortlist || applicant.can.scheduleInterview
-      ? listApplicationsForApplicant(actor, applicant.id)
-      : Promise.resolve([]),
-    canReferMatchedJobs ? listMatchedJobsForStaff(actor, applicant.id) : Promise.resolve([]),
-  ]);
+  const [labels, branches, openJobs, existingApplications, matchedJobs, referrals] =
+    await Promise.all([
+      profileLabels(),
+      applicant.can.transfer
+        ? listBranchOptions(applicant.address?.location ?? { lat: 30.3753, lng: 69.3451 })
+        : Promise.resolve([]),
+      openJobsPromise,
+      // Applications are loaded for shortlisting AND for interview
+      // scheduling: the Interviewer and Scheduler role cannot shortlist
+      // (no match_case:manage) but needs the list to reach the
+      // schedule/update dialogs on the detail page.
+      applicant.can.shortlist || applicant.can.scheduleInterview
+        ? listApplicationsForApplicant(actor, applicant.id)
+        : Promise.resolve([]),
+      canReferMatchedJobs ? listMatchedJobsForStaff(actor, applicant.id) : Promise.resolve([]),
+      hasPermission(actor, 'job:refer')
+        ? listJobReferralsForApplicant(actor, applicant.id)
+        : Promise.resolve([]),
+    ]);
 
   return (
     <DetailPageLayout
@@ -185,6 +198,7 @@ export async function ApplicantDetailPage({
         openJobs={openJobs}
         existingApplications={existingApplications}
         matchedJobs={matchedJobs}
+        referrals={referrals}
         canReferMatchedJobs={canReferMatchedJobs}
         listPath={basePath}
       />

@@ -31,7 +31,7 @@ const COLUMNS = [
 export function Footer() {
   return (
     <footer className="w-full overflow-hidden bg-white">
-      <div className="mx-auto flex max-w-[1360px] flex-col gap-10 px-4 pt-12 md:px-0">
+      <div className="mx-auto flex max-w-[1360px] flex-col gap-10 px-4 pt-12 md:px-6 lg:px-10">
         <div className="flex flex-col gap-10 border-b border-black/10 pb-10 lg:flex-row lg:justify-between">
           <div className="flex max-w-[519px] flex-col gap-10">
             <div className="flex flex-col gap-6">

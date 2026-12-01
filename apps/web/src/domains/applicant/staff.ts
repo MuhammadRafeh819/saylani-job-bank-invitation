@@ -35,6 +35,7 @@ import {
 import { z } from 'zod';
 import { isPlaceholderEmail, issueOtp, placeholderEmailFor, verifyOtpCode } from '@/domains/auth';
 import { getBranchContact, type BranchContact } from '@/domains/branch';
+import { notifyBranchAdmins } from '@/domains/notifications';
 import { assertActiveMasterData, masterDataLabels } from '@/domains/settings';
 import { recordAudit, runCommand } from '@/domains/shared/audit';
 import { enforceRateLimit } from '@/domains/shared/rate-limit';
@@ -153,8 +154,9 @@ export async function registerApplicantAtCounter(
   }
   const { phone: _phone, consentConfirmed: _consent, branchId: inputBranchId, ...personal } = input;
 
+  let created: { id: string; branchId: string };
   try {
-    return await runCommand(ctx, async (cmd) => {
+    created = await runCommand(ctx, async (cmd) => {
       const { tx, audit } = cmd;
       let branchId = inputBranchId ?? null;
       if (branchId) {
@@ -229,7 +231,7 @@ export async function registerApplicantAtCounter(
         metadata: { consentConfirmed: true },
       });
       await refreshProfileState(cmd, row!.id);
-      return { id: row!.id };
+      return { id: row!.id, branchId };
     });
   } catch (error) {
     if (isUniqueViolation(error, 'applicants_cnic_unique')) {
@@ -252,6 +254,12 @@ export async function registerApplicantAtCounter(
     }
     throw error;
   }
+  await notifyBranchAdmins(ctx, created.branchId, {
+    title: 'New applicant registered',
+    body: `${input.fullName} was registered at your branch.`,
+    data: { section: 'applicants', applicantId: created.id },
+  });
+  return { id: created.id };
 }
 
 // ─── Search ────────────────────────────────────────────────────────────
@@ -502,6 +510,11 @@ export async function registerApplicantForStaff(
     }
     throw error;
   }
+  await notifyBranchAdmins(ctx, input.branchId, {
+    title: 'New applicant registered',
+    body: `${input.fullName} was registered at your branch.`,
+    data: { section: 'applicants', applicantId: applicantId! },
+  });
   return getApplicantForStaff(ctx.actor, applicantId!);
 }
 
@@ -1286,7 +1299,13 @@ export async function staffRegisterApplicant(
     });
 
     if (!applicantId) throw new Error('Applicant registration completed without an applicant.');
-    return getApplicantForStaff(ctx.actor, applicantId);
+    const view = await getApplicantForStaff(ctx.actor, applicantId);
+    await notifyBranchAdmins(ctx, input.branchId, {
+      title: 'New applicant registered',
+      body: `${input.fullName} was registered at your branch.`,
+      data: { section: 'applicants', applicantId },
+    });
+    return view;
   } catch (error) {
     if (
       isUniqueViolation(error, 'applicants_cnic_unique') ||

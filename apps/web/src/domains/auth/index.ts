@@ -13,6 +13,7 @@ export {
   RESET_TTL_MINUTES,
   sendInvitationEmail,
   type InvitationPreview,
+  type InvitationActivatedWithoutSignIn,
   voidAccountTokens,
 } from './account-tokens';
 export {

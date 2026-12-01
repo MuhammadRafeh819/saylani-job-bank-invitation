@@ -42,7 +42,7 @@ function describe(setting: SettingView): string {
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
 
-function SettingEditor({ setting }: { setting: SettingView }) {
+function SettingEditor({ setting, endpoint }: { setting: SettingView; endpoint: string }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(() => toDraft(setting));
   const [error, setError] = useState<string>();
@@ -55,7 +55,7 @@ function SettingEditor({ setting }: { setting: SettingView }) {
     setPending(true);
     setError(undefined);
     try {
-      await apiFetch(`/api/v1/settings/${setting.key}`, { method: 'PUT', body: { value } });
+      await apiFetch(`${endpoint}${setting.key}`, { method: 'PUT', body: { value } });
       toast.success(`${setting.label} saved`);
       router.refresh();
     } catch (err) {
@@ -157,12 +157,26 @@ function SettingEditor({ setting }: { setting: SettingView }) {
   );
 }
 
-/** Global workflow settings, each saved (and audited) on its own. */
-export function WorkflowSettings({ settings }: { settings: SettingView[] }) {
+/**
+ * Workflow settings, each saved (and audited) on its own. `endpoint` is the
+ * settings route prefix: global for Super Admin, branch-scoped for Branch
+ * Admin.
+ */
+export function WorkflowSettings({
+  settings,
+  endpoint = '/api/v1/settings/',
+}: {
+  settings: SettingView[];
+  endpoint?: string;
+}) {
   return (
     <section className="border-border bg-surface shadow-card grid rounded-xl border p-5">
       {settings.map((setting) => (
-        <SettingEditor key={`${setting.key}-${JSON.stringify(setting.value)}`} setting={setting} />
+        <SettingEditor
+          key={`${setting.key}-${JSON.stringify(setting.value)}`}
+          setting={setting}
+          endpoint={endpoint}
+        />
       ))}
     </section>
   );

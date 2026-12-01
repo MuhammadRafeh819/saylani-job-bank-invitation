@@ -3,7 +3,7 @@
 import { ROLE_LABELS, type Role } from '@jobbank/shared';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { toast } from '@/components/molecules';
 import { DashboardLayout } from '@/components/templates';
 import { apiFetch, friendlyApiError } from '@/lib/api/client';
@@ -14,6 +14,41 @@ import { navigationFor } from './navigation';
 import { useSignOut } from './SignOutButton';
 
 const ALL_BRANCHES = '__all__';
+
+/**
+ * Watches the current session's expiry and warns before the silent
+ * redirect to /login (BA-6: sessions used to drop with no warning).
+ */
+function SessionExpiryWarning() {
+  useEffect(() => {
+    let warned = false;
+    async function check() {
+      try {
+        const { data } = await apiFetch<{
+          sessions: { current: boolean; expiresAt: string }[];
+        }>('/api/v1/auth/sessions');
+        const current = data.sessions.find((s) => s.current);
+        if (!current) return;
+        const msLeft = new Date(current.expiresAt).getTime() - Date.now();
+        if (msLeft <= 0) {
+          toast.info('Your session has ended. Sign in again to continue.');
+          return;
+        }
+        if (!warned && msLeft < 5 * 60 * 1000) {
+          warned = true;
+          toast.info('Your session expires in a few minutes — save your work.');
+        }
+      } catch {
+        // Best-effort: a failed poll (or a session that is already gone)
+        // is handled by the server's own redirect.
+      }
+    }
+    void check();
+    const interval = setInterval(() => void check(), 60_000);
+    return () => clearInterval(interval);
+  }, []);
+  return null;
+}
 
 export interface RoleShellProps {
   role: Role;
@@ -87,19 +122,37 @@ export function RoleShell({
             background: 'linear-gradient(135deg, #0d7a3e 0%, #16a050 100%)',
           }}
         >
-          <p className="mb-0.5 truncate text-xs font-bold" style={{ color: '#fff' }}>
+          {/* BA-13 / V-1: both lines wrap instead of clipping — the card is
+              only ~192px wide inside the fixed sidebar, so long branch names
+              and the role line used to overflow at 1118px viewports. */}
+          <p className="mb-0.5 text-xs font-bold break-words" style={{ color: '#fff' }}>
             {switchableBranches
               ? 'All branches (oversight)'
               : branchNames.join(' · ') || ROLE_LABELS[role]}
           </p>
-          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.75)' }}>
+          <p className="text-[10px] whitespace-nowrap" style={{ color: 'rgba(255,255,255,0.75)' }}>
             {ROLE_LABELS[role]} · Saylani Job Bank
           </p>
         </div>
       }
       topBar={{
         user: { name: user.name, role: ROLE_LABELS[role] },
+        role,
         notificationsHref: role === 'APPLICANT' ? '/applicant/notifications' : '/notifications',
+        searchHref:
+          role === 'STAFF'
+            ? '/staff/applicants'
+            : role === 'BRANCH_ADMIN'
+              ? '/branch-admin/applicants'
+              : role === 'SUPER_ADMIN'
+                ? '/super-admin/applicants'
+                : role === 'INTERVIEWER_SCHEDULER'
+                  ? '/interviewer-scheduler/applicants'
+                  : role === 'VERIFIER'
+                    ? '/verifier/companies'
+                    : role === 'EMPLOYER'
+                      ? '/employer/jobs'
+                      : undefined,
         userMenuItems: [
           ...(showSecurity
             ? [
@@ -126,6 +179,7 @@ export function RoleShell({
           : undefined,
       }}
     >
+      <SessionExpiryWarning />
       {children}
     </DashboardLayout>
   );

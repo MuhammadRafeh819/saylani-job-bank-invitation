@@ -22,9 +22,9 @@ export function TwoFactorStatus({ canDisable }: { canDisable: boolean }) {
         app.
       </p>
       <p>
-        Lost your phone? Use one of your backup codes to sign in, then ask{' '}
-        {canDisable ? 'your branch admin' : 'another Super Admin'} to reset two-factor so you can
-        set it up again.
+        {canDisable
+          ? 'Lost your phone? Use one of your backup codes to sign in, then ask your branch admin to reset two-factor so you can set it up again.'
+          : 'Lost your phone? Use one of your backup codes to sign in, then ask another Super Admin to reset two-factor so you can set it up again.'}
       </p>
       {canDisable ? (
         open ? (

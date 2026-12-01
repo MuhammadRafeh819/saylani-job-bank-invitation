@@ -2,11 +2,14 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Bell, Check, MailCheck, X } from 'lucide-react';
+import type { Role } from '@jobbank/shared';
 import type { PendingOffer } from '@/domains/matching';
 import type { NotificationView } from '@/domains/notifications';
 import { apiFetch, friendlyApiError } from '@/lib/api/client';
 import { formatDate } from '@/lib/format/date';
+import { notificationHref } from '@/lib/notifications/href';
 import { Badge, Button, Label, Select, StatusPill, Textarea } from '@/components/atoms';
 import { EmptyState, Modal, toast } from '@/components/molecules';
 
@@ -21,9 +24,18 @@ interface Props {
   unread: number;
   offers: PendingOffer[];
   refusalReasons: ReasonOption[];
+  emptyDescription?: string;
+  role?: Role | null;
 }
 
-export function NotificationsClient({ items, unread, offers, refusalReasons }: Props) {
+export function NotificationsClient({
+  items,
+  unread,
+  offers,
+  refusalReasons,
+  emptyDescription = 'When an employer shortlists, hires or responds to you, it shows up here.',
+  role = null,
+}: Props) {
   const router = useRouter();
   const lastCreatedAt = items[0]?.createdAt?.toISOString?.() ?? new Date().toISOString();
   const sinceRef = useRef(lastCreatedAt);
@@ -54,10 +66,17 @@ export function NotificationsClient({ items, unread, offers, refusalReasons }: P
   const [declineReason, setDeclineReason] = useState('');
   const [declineNote, setDeclineNote] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
+  const [notificationItems, setNotificationItems] = useState(items);
+  const [unreadCount, setUnreadCount] = useState(unread);
+  const [filter, setFilter] = useState<'ALL' | 'UNREAD'>('ALL');
 
   async function markRead(id: string) {
     try {
       await apiFetch(`/api/v1/notifications/${id}`, { method: 'PATCH' });
+      setNotificationItems((current) =>
+        current.map((item) => (item.id === id ? { ...item, readAt: new Date() } : item)),
+      );
+      setUnreadCount((current) => Math.max(0, current - 1));
       router.refresh();
     } catch {
       // Best-effort: the row stays unread; nothing else breaks.
@@ -68,6 +87,11 @@ export function NotificationsClient({ items, unread, offers, refusalReasons }: P
     setBusyId('all');
     try {
       await apiFetch('/api/v1/notifications/read-all', { method: 'POST' });
+      const now = new Date();
+      setNotificationItems((current) =>
+        current.map((item) => ({ ...item, readAt: item.readAt ?? now })),
+      );
+      setUnreadCount(0);
       toast.success('All updates marked as read.');
       router.refresh();
     } catch (e) {
@@ -191,41 +215,55 @@ export function NotificationsClient({ items, unread, offers, refusalReasons }: P
         <div className="border-border flex items-center justify-between gap-3 border-b px-5 py-3">
           <div className="flex items-center gap-2">
             <h2 className="text-fg text-base font-bold">All updates</h2>
-            {unread > 0 && (
+            {unreadCount > 0 && (
               <Badge variant="soft" size="sm">
-                {unread} new
+                {unreadCount} new
               </Badge>
             )}
           </div>
-          {unread > 0 && (
-            <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={markAllRead}>
+          <div className="flex items-center gap-2">
+            <Select
+              aria-label="Filter notifications"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as 'ALL' | 'UNREAD')}
+              options={[
+                { value: 'ALL', label: 'All' },
+                { value: 'UNREAD', label: 'Unread' },
+              ]}
+              className="w-28"
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busyId !== null || unreadCount === 0}
+              title={unreadCount === 0 ? 'No unread notifications' : undefined}
+              onClick={markAllRead}
+            >
               Mark all read
             </Button>
-          )}
+          </div>
         </div>
 
-        {items.length === 0 ? (
+        {notificationItems.filter((item) => filter === 'ALL' || item.readAt === null).length ===
+        0 ? (
           <div className="p-5">
-            <EmptyState
-              icon={Bell}
-              title="No updates yet"
-              description="When an employer shortlists, hires or responds to you, it shows up here."
-              compact
-            />
+            <EmptyState icon={Bell} title="No updates yet" description={emptyDescription} compact />
           </div>
         ) : (
           <ul className="divide-border divide-y">
-            {items.map((item) => {
-              const isUnread = item.readAt === null;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => isUnread && markRead(item.id)}
-                    className={`hover:bg-surface-muted flex w-full items-start gap-3 px-5 py-4 text-left transition-colors ${
-                      isUnread ? 'bg-primary-soft/30' : ''
-                    }`}
-                  >
+            {notificationItems
+              .filter((item) => filter === 'ALL' || item.readAt === null)
+              .map((item) => {
+                const isUnread = item.readAt === null;
+                const href = notificationHref(
+                  {
+                    type: item.type,
+                    data: (item.data as Record<string, unknown> | undefined) ?? {},
+                  },
+                  role,
+                );
+                const content = (
+                  <>
                     <span
                       className={`mt-1.5 size-2 shrink-0 rounded-full ${isUnread ? 'bg-primary' : 'bg-transparent'}`}
                       aria-hidden="true"
@@ -279,10 +317,33 @@ export function NotificationsClient({ items, unread, offers, refusalReasons }: P
                       {item.body && <span className="text-fg-muted text-sm">{item.body}</span>}
                       <span className="text-fg-subtle text-xs">{formatDate(item.createdAt)}</span>
                     </span>
-                  </button>
-                </li>
-              );
-            })}
+                  </>
+                );
+                const className = `hover:bg-surface-muted flex w-full items-start gap-3 px-5 py-4 text-left transition-colors ${
+                  isUnread ? 'bg-primary-soft/30' : ''
+                }`;
+                return (
+                  <li key={item.id}>
+                    {href ? (
+                      <Link
+                        href={href}
+                        onClick={() => isUnread && markRead(item.id)}
+                        className={className}
+                      >
+                        {content}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => isUnread && markRead(item.id)}
+                        className={className}
+                      >
+                        {content}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         )}
       </section>

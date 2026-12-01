@@ -16,11 +16,13 @@ import {
   GENDER_PREFERENCES,
   GENDER_PREFERENCE_LABELS,
   JOB_LANGUAGE_CODES,
+  JOB_POSTING_SHIFT_TYPES,
   JOB_TYPES,
   JOB_TYPE_LABELS,
   MEDICAL_COVERAGE_SCOPES,
   MEDICAL_COVERAGE_SCOPE_LABELS,
   MIN_SALARY_PKR,
+  SHIFT_TYPE_LABELS,
   SKILL_LEVELS,
   SKILL_LEVEL_LABELS,
   STANDARD_LEAVE_DAYS,
@@ -29,6 +31,7 @@ import {
   type BonusTier,
   type ExperienceLevel,
   type GenderPreference,
+  type JobPostingShiftType,
   type JobType,
   type MedicalCoverageScope,
   type SkillLevel,
@@ -36,7 +39,7 @@ import {
 import type { JobView } from '@/domains/job';
 import { apiFetch, ApiClientError } from '@/lib/api/client';
 import { Button, Input, Select, Textarea } from '@/components/atoms';
-import { ErrorBanner, FormField } from '@/components/molecules';
+import { ErrorBanner, FormField, toast } from '@/components/molecules';
 import {
   FormErrorSummary,
   fieldControlId,
@@ -64,7 +67,21 @@ interface SearchResult {
   lng: number;
 }
 
-const JOB_TYPE_OPTIONS = JOB_TYPES.map((v) => ({ value: v, label: JOB_TYPE_LABELS[v] }));
+// BA-15: "Rotating" is a shift, not a job type — it leaked into the type
+// picker via the shared JOB_TYPES enum. Keep it out; a legacy job whose type
+// is ROTATING keeps its value visible while editing.
+function jobTypeOptions(current: JobType) {
+  const options = (JOB_TYPES.filter((v) => v !== 'ROTATING') as JobType[]).map((v) => ({
+    value: v,
+    label: JOB_TYPE_LABELS[v],
+  }));
+  if (current === 'ROTATING') options.push({ value: 'ROTATING', label: JOB_TYPE_LABELS.ROTATING });
+  return options;
+}
+const SHIFT_OPTIONS = JOB_POSTING_SHIFT_TYPES.map((v) => ({
+  value: v,
+  label: SHIFT_TYPE_LABELS[v],
+}));
 const GENDER_OPTIONS = GENDER_PREFERENCES.map((v) => ({
   value: v,
   label: GENDER_PREFERENCE_LABELS[v],
@@ -114,14 +131,21 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
   const formRef = useRef<HTMLFormElement | null>(null);
   const { requestErrorFocus, requestAlertFocus } = useFocusFieldErrors(errors, formRef, error);
   const isNew = !initialJob;
+  // E-3: the draft id created in this session — a retry after a sub-step
+  // failure patches it instead of creating a duplicate draft.
+  const createdJobIdRef = useRef<string | null>(null);
 
   // ── Basic info ──────────────────────────────────────────────────────
   const [title, setTitle] = useState(initialJob?.title ?? '');
   const [categoryCode, setCategoryCode] = useState(initialJob?.categoryCode ?? '');
   const [description, setDescription] = useState(initialJob?.description ?? '');
   const [jobType, setJobType] = useState<JobType>(initialJob?.jobType ?? 'FULL_TIME');
-  // Shift is always rotating — no dropdown in the form (2026-11-10).
-  const shift = initialJob?.shift ?? 'ROTATING';
+  // All shift types are selectable (reverted 2026-12-01 after QA). V-9:
+  // new postings no longer silently default to Rotating — Day is the
+  // neutral default, and Rotating asks for shift hours.
+  const [shift, setShift] = useState<JobPostingShiftType>(
+    (initialJob?.shift as JobPostingShiftType) ?? 'DAY',
+  );
   const [shiftHours, setShiftHours] = useState(
     initialJob?.shiftHours != null ? String(initialJob.shiftHours) : '',
   );
@@ -149,6 +173,7 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
   const [cityCode, setCityCode] = useState(saved?.cityCode ?? '');
   const [cities, setCities] = useState<CityOption[]>([]);
   const [categories, setCategories] = useState<{ value: string; label: string }[]>([]);
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   // ── Experience & Requirements ────────────────────────────────────────
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(
@@ -180,15 +205,21 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
   );
   const [pickLabel, setPickLabel] = useState('');
   const [pickLevel, setPickLevel] = useState<SkillLevel>('BEGINNER');
+  // Master-data SKILL list: free-text skills are matched against it, so a
+  // skill the server would reject is caught before the job is even created
+  // (previously the draft was created first and the skills PUT then 422'd).
+  const [skillOptions, setSkillOptions] = useState<{ value: string; label: string }[]>([]);
+  const [skillListOpen, setSkillListOpen] = useState(false);
 
   function addSkill() {
     const label = pickLabel.trim();
     if (!label) return;
-    const code = label.toUpperCase().replace(/\s+/g, '_');
+    const match = skillOptions.find((s) => s.label.toLowerCase() === label.toLowerCase());
+    const code = match?.value ?? label.toUpperCase().replace(/\s+/g, '_');
     if (skills.some((s) => s.skillCode === code)) return;
     setSkills((prev) => [
       ...prev,
-      { skillCode: code, label, minLevel: pickLevel, required: false },
+      { skillCode: code, label: match?.label ?? label, minLevel: pickLevel, required: false },
     ]);
     setPickLabel('');
   }
@@ -206,6 +237,12 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
 
   function removeSkill(code: string) {
     setSkills((prev) => prev.filter((s) => s.skillCode !== code));
+    setErrors((prev) => {
+      if (!prev.skills) return prev;
+      const next = { ...prev };
+      delete next.skills;
+      return next;
+    });
   }
 
   // ── Benefits ─────────────────────────────────────────────────────────
@@ -262,12 +299,14 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
       apiFetch<{ code: string; label: string }[]>('/api/v1/master-data?type=CITY'),
       apiFetch<{ code: string; label: string }[]>('/api/v1/master-data?type=JOB_CATEGORY'),
       apiFetch<{ code: string; label: string }[]>('/api/v1/master-data?type=DESIGNATION'),
+      apiFetch<{ code: string; label: string }[]>('/api/v1/master-data?type=SKILL'),
     ])
-      .then(([cityRes, catRes, desRes]) => {
+      .then(([cityRes, catRes, desRes, skillRes]) => {
         if (cancelled) return;
         setCities(cityRes.data.map((c) => ({ value: c.code, label: c.label })));
         setCategories(catRes.data.map((c) => ({ value: c.code, label: c.label })));
         setDesignations(desRes.data.map((d) => ({ value: d.code, label: d.label })));
+        setSkillOptions(skillRes.data.map((s) => ({ value: s.code, label: s.label })));
       })
       .catch(() => {});
     return () => {
@@ -279,6 +318,26 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
     startTransition(async () => {
       setError(null);
       try {
+        // E-3: unknown free-text skills fail server-side against master
+        // data AFTER the draft is already created. Validate here first, so
+        // no draft is created when a skill cannot be saved.
+        const unknownSkills = skills.filter(
+          (s) =>
+            !skillOptions.some((o) => o.value === s.skillCode) &&
+            !skillOptions.some((o) => o.label.toLowerCase() === s.label.toLowerCase()),
+        );
+        if (unknownSkills.length > 0) {
+          setErrors({
+            skills: `"${unknownSkills.map((s) => s.label).join('", "')}" ${
+              unknownSkills.length === 1 ? 'is not' : 'are not'
+            } in the skill list — pick a suggestion from the list or remove ${
+              unknownSkills.length === 1 ? 'it' : 'them'
+            }.`,
+          });
+          requestErrorFocus();
+          return;
+        }
+
         // 2026-11-12: the company may fully edit its own job in any
         // editable status, so an edit sends the full body like a create —
         // the old restricted (published-job) subset is gone.
@@ -288,7 +347,7 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
           description: description.trim(),
           jobType,
           shift,
-          shiftHours: jobType === 'ROTATING' && shiftHours ? parseInt(shiftHours, 10) : undefined,
+          shiftHours: shift === 'ROTATING' && shiftHours ? parseInt(shiftHours, 10) : undefined,
           designationCode: designationCode.trim() || undefined,
           genderPreference,
           vacancies: parseInt(vacancies, 10),
@@ -328,8 +387,11 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
         }
         setErrors({});
 
+        // E-3: once a draft exists for this submission session, a retry
+        // after a sub-step failure updates it instead of creating a second
+        // identical draft.
         let jobId: string;
-        if (isNew) {
+        if (isNew && !createdJobIdRef.current) {
           const { data: created } = await apiFetch<JobView>('/api/v1/jobs/me', {
             method: 'POST',
             body: basicBody,
@@ -338,7 +400,14 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
             // second identical DRAFT job.
             idempotencyKey: crypto.randomUUID(),
           });
+          createdJobIdRef.current = created.id;
           jobId = created.id;
+        } else if (isNew) {
+          jobId = createdJobIdRef.current!;
+          await apiFetch<JobView>(`/api/v1/jobs/me/${jobId}`, {
+            method: 'PATCH',
+            body: basicBody,
+          });
         } else {
           const { data: updated } = await apiFetch<JobView>(`/api/v1/jobs/me/${initialJob.id}`, {
             method: 'PATCH',
@@ -349,10 +418,9 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
 
         // Location is sent on every save. No lat/lng fields any more
         // (2026-11-13): locate the typed address via the server geocode
-        // endpoint instead. The publish guard still needs a saved pin,
-        // so when the address can't be located the location is left
-        // unsaved — same as before when the coordinates were blank —
-        // and publishing will ask for a location.
+        // endpoint instead. The publish guard still needs a saved pin —
+        // when the address cannot be located the failure is shown here
+        // instead of silently leaving the job without a location.
         if (addressLine.trim().length >= 3 && cityCode) {
           const addressChanged =
             !saved || saved.addressLine !== addressLine.trim() || saved.cityCode !== cityCode;
@@ -383,7 +451,17 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
                 cityCode,
               },
             });
+            setLocationError(null);
+          } else {
+            // E-4: the address could not be located — say so. The job is
+            // saved, but publishing will ask for a valid location.
+            const message =
+              "We couldn't locate that address — check the address and city, then save again. A saved location is required before publishing.";
+            setLocationError(message);
+            toast.error(message);
           }
+        } else if (addressLine.trim().length === 0) {
+          setLocationError(null);
         }
 
         // Audit 2026-11-10 (C1): skills, minimum experience and
@@ -413,8 +491,9 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
           },
         });
 
+        toast.success(isNew ? 'Job created as draft.' : 'Job saved.');
         if (isNew) router.push(`${basePath}/jobs/${jobId}`);
-        else router.refresh();
+        else router.push(`${basePath}/jobs/${jobId}`);
       } catch (e) {
         if (e instanceof ApiClientError && e.issues.length > 0) {
           setErrors(toFieldErrors(e.issues));
@@ -425,6 +504,7 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
           setError(e);
           requestAlertFocus();
         }
+        toast.error(e instanceof Error ? e.message : 'Could not save the job.');
       }
     });
   }
@@ -466,20 +546,12 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
             id={fieldControlId('categoryCode')}
             error={errors.categoryCode}
           >
-            {categories.length > 0 ? (
-              <Select
-                value={categoryCode}
-                onChange={(e) => setCategoryCode(e.target.value)}
-                options={categories}
-                placeholder="Select a job category"
-              />
-            ) : (
-              <Input
-                value={categoryCode}
-                onChange={(e) => setCategoryCode(e.target.value)}
-                placeholder="e.g. ACCOUNTING"
-              />
-            )}
+            <Select
+              value={categoryCode}
+              onChange={(e) => setCategoryCode(e.target.value)}
+              options={categories}
+              placeholder={categories.length ? 'Select a job category' : 'Loading categories…'}
+            />
           </FormField>
 
           <FormField
@@ -525,13 +597,21 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
             error={errors.jobType}
           >
             <Select
-              options={JOB_TYPE_OPTIONS}
+              options={jobTypeOptions(jobType)}
               value={jobType}
               onChange={(e) => setJobType(e.target.value as JobType)}
             />
           </FormField>
 
-          {jobType === 'ROTATING' && (
+          <FormField label="Shift" required id={fieldControlId('shift')} error={errors.shift}>
+            <Select
+              options={SHIFT_OPTIONS}
+              value={shift}
+              onChange={(e) => setShift(e.target.value as JobPostingShiftType)}
+            />
+          </FormField>
+
+          {shift === 'ROTATING' && (
             <FormField
               label="How many hours for that shift?"
               required
@@ -664,13 +744,62 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
         >
           {/* Add skill row */}
           <div className="flex flex-wrap items-end gap-3">
-            <FormField label="Skill" className="min-w-[180px] flex-1">
-              <Input
-                value={pickLabel}
-                onChange={(e) => setPickLabel(e.target.value)}
-                onKeyDown={handleSkillKeyDown}
-                placeholder="e.g. MS Excel, AutoCAD, React…"
-              />
+            <FormField
+              label="Skill"
+              className="relative min-w-[180px] flex-1"
+              id={fieldControlId('skills')}
+              error={errors.skills}
+            >
+              <>
+                <Input
+                  id={fieldControlId('skills')}
+                  role="combobox"
+                  aria-expanded={skillListOpen}
+                  aria-controls="job-skill-options"
+                  autoComplete="off"
+                  value={pickLabel}
+                  onFocus={() => setSkillListOpen(true)}
+                  onChange={(e) => {
+                    setPickLabel(e.target.value);
+                    setSkillListOpen(true);
+                  }}
+                  onKeyDown={handleSkillKeyDown}
+                  placeholder="e.g. MS Excel, AutoCAD, React…"
+                />
+                {skillListOpen && (
+                  <div
+                    id="job-skill-options"
+                    role="listbox"
+                    className="border-border bg-surface absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border shadow-lg"
+                    style={{ top: '100%' }}
+                  >
+                    {skillOptions
+                      .filter((s) => s.label.toLowerCase().includes(pickLabel.trim().toLowerCase()))
+                      .slice(0, 12)
+                      .map((s) => (
+                        <button
+                          key={s.value}
+                          type="button"
+                          role="option"
+                          aria-selected={pickLabel === s.label}
+                          className="hover:bg-surface-muted text-fg block w-full px-3 py-2 text-left text-sm"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setPickLabel(s.label);
+                            setSkillListOpen(false);
+                          }}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    {skillOptions.filter((s) =>
+                      s.label.toLowerCase().includes(pickLabel.trim().toLowerCase()),
+                    ).length === 0 && (
+                      <p className="text-fg-muted px-3 py-2 text-sm">No matching skills</p>
+                    )}
+                  </div>
+                )}
+              </>
             </FormField>
 
             <FormField label="Proficiency level" className="min-w-[160px]">
@@ -942,6 +1071,11 @@ export function JobWizard({ initialJob = null, basePath = '/employer' }: Props) 
             <p className="text-fg-muted text-sm">
               The location is saved once you fill the address (3+ characters) and pick a city — a
               saved location is required before publishing.
+            </p>
+          )}
+          {locationError && (
+            <p className="text-danger text-sm" role="alert">
+              {locationError}
             </p>
           )}
         </div>

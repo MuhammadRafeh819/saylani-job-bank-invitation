@@ -3,12 +3,18 @@ import { schema } from '@jobbank/db';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { INTERNAL_ROLES } from '@jobbank/shared';
-import { createNotification } from '@/domains/notifications';
+import { createNotification, notifyBranchAdmins } from '@/domains/notifications';
 import { runCommand } from '@/domains/shared/audit';
 import type { RequestContext } from '@/domains/shared/audit';
 import { ForbiddenError, isUniqueViolation, NotFoundError } from '@/domains/shared/errors';
 import { enforceRateLimit } from '@/domains/shared/rate-limit';
-import { assertCityAccess, assertPermission, cityScope, hasRole, type Actor } from '@/domains/shared/scope';
+import {
+  assertCityAccess,
+  assertPermission,
+  cityScope,
+  hasRole,
+  type Actor,
+} from '@/domains/shared/scope';
 import { isPureEmployer } from './staff';
 import { db } from '@/lib/db';
 import { buildJobView, j, loadJob, type JobView } from './repository';
@@ -181,6 +187,16 @@ export async function referJobToApplicant(
     body: 'Saylani Job Bank referred this job to you. Open it to see the details.',
     data: { jobId: job.id, applicantId: applicant.id, referralId: view.id },
   });
+  await notifyBranchAdmins(ctx, job.branchId, {
+    title: 'Job referred to an applicant',
+    body: `${job.title} was referred to ${applicant.fullName}.`,
+    data: {
+      section: 'applicants',
+      applicantId: applicant.id,
+      jobId: job.id,
+      referralId: view.id,
+    },
+  });
 
   return view;
 }
@@ -248,6 +264,7 @@ export async function listJobApplicantReferrals(
   if (actor.companyId && isPureEmployer(actor) && job.companyId !== actor.companyId) {
     throw new NotFoundError('Job', jobId);
   }
+
   await assertCityAccess(actor, job.branchId, { entityType: 'job', entityId: job.id });
   const rows = await db
     .select()
@@ -275,6 +292,149 @@ export async function listJobApplicantReferrals(
       ),
     ),
   );
+}
+
+export interface ApplicantJobReferralView {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  companyName: string;
+  referredAt: string;
+  note: string | null;
+  referredByName: string | null;
+}
+
+/** Referrals for one applicant, for staff viewing the applicant detail page. */
+export async function listJobReferralsForApplicant(
+  actor: Actor,
+  applicantId: string,
+): Promise<ApplicantJobReferralView[]> {
+  assertPermission(actor, 'job:refer');
+  const [applicant] = await db
+    .select({ id: ap.id, branchId: ap.branchId })
+    .from(ap)
+    .where(eq(ap.id, applicantId));
+  if (!applicant) throw new NotFoundError('Applicant', applicantId);
+  await assertCityAccess(actor, applicant.branchId, {
+    entityType: 'applicant',
+    entityId: applicant.id,
+  });
+  const rows = await db
+    .select({
+      id: jar.id,
+      jobId: jar.jobId,
+      referredBy: jar.referredBy,
+      referredAt: jar.createdAt,
+      note: jar.note,
+    })
+    .from(jar)
+    .where(eq(jar.applicantId, applicant.id))
+    .orderBy(desc(jar.createdAt));
+  if (rows.length === 0) return [];
+  const jobs = await db
+    .select({ id: j.id, title: j.title, companyId: j.companyId })
+    .from(j)
+    .where(
+      inArray(
+        j.id,
+        rows.map((row) => row.jobId),
+      ),
+    );
+  const companyIds = Array.from(new Set(jobs.map((job) => job.companyId)));
+  const companies =
+    companyIds.length > 0
+      ? await db
+          .select({ id: schema.companies.id, legalName: schema.companies.legalName })
+          .from(schema.companies)
+          .where(inArray(schema.companies.id, companyIds))
+      : [];
+  const companyById = new Map(companies.map((company) => [company.id, company.legalName]));
+  const jobById = new Map(jobs.map((job) => [job.id, job]));
+  const referrerIds = Array.from(
+    new Set(rows.map((row) => row.referredBy).filter((id): id is string => Boolean(id))),
+  );
+  const referrers =
+    referrerIds.length > 0
+      ? await db
+          .select({ id: schema.users.id, name: schema.users.name })
+          .from(schema.users)
+          .where(inArray(schema.users.id, referrerIds))
+      : [];
+  const referrerById = new Map(referrers.map((user) => [user.id, user.name]));
+  return rows.flatMap((row) => {
+    const job = jobById.get(row.jobId);
+    if (!job) return [];
+    return [
+      {
+        id: row.id,
+        jobId: row.jobId,
+        jobTitle: job.title,
+        companyName: companyById.get(job.companyId) ?? 'Company',
+        referredAt: row.referredAt.toISOString(),
+        note: row.note,
+        referredByName: row.referredBy ? (referrerById.get(row.referredBy) ?? null) : null,
+      },
+    ];
+  });
+}
+
+export interface StaffApplicantReferralView extends ApplicantJobReferralView {
+  applicantId: string;
+  applicantName: string;
+}
+
+/** Staff-wide referral list, limited to the staff member's city scope. */
+export async function listStaffJobReferrals(actor: Actor): Promise<StaffApplicantReferralView[]> {
+  assertPermission(actor, 'job:refer');
+  const scope = cityScope(actor, j.branchId);
+  const rows = await db
+    .select({
+      id: jar.id,
+      jobId: jar.jobId,
+      jobTitle: j.title,
+      companyId: j.companyId,
+      applicantId: jar.applicantId,
+      applicantName: ap.fullName,
+      referredBy: jar.referredBy,
+      referredAt: jar.createdAt,
+      note: jar.note,
+    })
+    .from(jar)
+    .innerJoin(j, eq(jar.jobId, j.id))
+    .innerJoin(ap, eq(jar.applicantId, ap.id))
+    .where(scope)
+    .orderBy(desc(jar.createdAt));
+  const companyIds = Array.from(new Set(rows.map((row) => row.companyId)));
+  const companies =
+    companyIds.length > 0
+      ? await db
+          .select({ id: schema.companies.id, legalName: schema.companies.legalName })
+          .from(schema.companies)
+          .where(inArray(schema.companies.id, companyIds))
+      : [];
+  const companyById = new Map(companies.map((company) => [company.id, company.legalName]));
+  const referrerIds = Array.from(
+    new Set(rows.map((row) => row.referredBy).filter((id): id is string => Boolean(id))),
+  );
+  const referrers =
+    referrerIds.length > 0
+      ? await db
+          .select({ id: schema.users.id, name: schema.users.name })
+          .from(schema.users)
+          .where(inArray(schema.users.id, referrerIds))
+      : [];
+  const referrerById = new Map(referrers.map((user) => [user.id, user.name]));
+  return rows.map((row) => ({
+    id: row.id,
+    jobId: row.jobId,
+    jobTitle: row.jobTitle,
+    companyName: companyById.get(row.companyId) ?? 'Company',
+    referredAt: row.referredAt.toISOString(),
+    note: row.note,
+    referredByName: row.referredBy ? (referrerById.get(row.referredBy) ?? null) : null,
+    applicantId: row.applicantId,
+    applicantName: row.applicantName,
+  }));
 }
 
 // ─── Applicant: jobs referred to them ─────────────────────────────────────

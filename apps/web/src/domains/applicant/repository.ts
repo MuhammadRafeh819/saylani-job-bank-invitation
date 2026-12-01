@@ -14,6 +14,7 @@ import {
   type MasterDataMeta,
   type Shift,
   type SkillLevel,
+  type ShiftHours,
 } from '@jobbank/shared';
 import { and, asc, count, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { getBranchContact, type BranchContact } from '@/domains/branch';
@@ -138,6 +139,7 @@ export interface ApplicantProfile {
     minSalaryPkr: number | null;
     shifts: Shift[];
     jobTypes: JobType[];
+    shiftHours?: ShiftHours;
     availableFrom: string | null;
   } | null;
   /** Current documents (newest first); replaced and unconfirmed uploads are left out. */
@@ -502,6 +504,7 @@ export async function buildProfile(
           minSalaryPkr: preferences.minSalaryPkr,
           shifts: preferences.shifts as Shift[],
           jobTypes: preferences.jobTypes as JobType[],
+          shiftHours: preferences.shiftHours ?? {},
           availableFrom: preferences.availableFrom,
         }
       : null,

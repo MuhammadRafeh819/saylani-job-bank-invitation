@@ -114,6 +114,7 @@ export default async function EmployerJobsPage({ searchParams }: { searchParams:
     query = parseListQuery(new URLSearchParams(), listOptions);
   }
   const { items: jobs, pagination } = await listJobsForEmployer(actor, query);
+  const qParam = query.q ? `&q=${encodeURIComponent(query.q)}` : '';
 
   return (
     <div className="grid w-full gap-6">
@@ -135,8 +136,10 @@ export default async function EmployerJobsPage({ searchParams }: { searchParams:
       {jobs.length === 0 ? (
         <EmptyState
           icon={Briefcase}
-          title="No jobs yet"
-          description="Post your first job to start hiring."
+          title={query.q ? 'No matching jobs' : 'No jobs yet'}
+          description={
+            query.q ? 'Try a different search term.' : 'Post your first job to start hiring.'
+          }
         />
       ) : (
         <div className="grid gap-3">
@@ -154,7 +157,8 @@ export default async function EmployerJobsPage({ searchParams }: { searchParams:
                   <div>
                     <p className="text-fg font-medium">{job.title}</p>
                     <p className="text-fg-muted text-sm">
-                      {JOB_TYPE_LABELS[job.jobType as JobType]} · {job.vacancies} vacancies
+                      {JOB_TYPE_LABELS[job.jobType as JobType]} · {job.vacancies} vacancy
+                      {job.vacancies === 1 ? '' : 's'}
                     </p>
                   </div>
                 </div>
@@ -177,7 +181,9 @@ export default async function EmployerJobsPage({ searchParams }: { searchParams:
           <div className="flex gap-2">
             {pagination.page > 1 ? (
               <Button asChild variant="secondary" size="sm">
-                <NextLink href={`/employer/jobs?page=${pagination.page - 1}`}>Previous</NextLink>
+                <NextLink href={`/employer/jobs?page=${pagination.page - 1}${qParam}`}>
+                  Previous
+                </NextLink>
               </Button>
             ) : (
               <Button variant="secondary" size="sm" disabled>
@@ -186,7 +192,9 @@ export default async function EmployerJobsPage({ searchParams }: { searchParams:
             )}
             {pagination.page < pagination.pageCount ? (
               <Button asChild variant="secondary" size="sm">
-                <NextLink href={`/employer/jobs?page=${pagination.page + 1}`}>Next</NextLink>
+                <NextLink href={`/employer/jobs?page=${pagination.page + 1}${qParam}`}>
+                  Next
+                </NextLink>
               </Button>
             ) : (
               <Button variant="secondary" size="sm" disabled>

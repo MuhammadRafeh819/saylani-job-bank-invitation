@@ -153,6 +153,19 @@ export async function issueApplicantToken(
   const owner = await cnicOwner(db, input.cnic);
   if (owner) throw await cnicTakenError(db, owner);
 
+  // Early uniqueness check for the phone collected at Counter 1. The existing
+  // registration guard remains authoritative; this only prevents issuing a
+  // token that is known to belong to an already-registered account.
+  const [phoneOwner] = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(eq(schema.users.phoneNumber, input.phone));
+  if (phoneOwner) {
+    throw new ConflictError('This number is already registered. Please use account recovery.', {
+      reason: 'PHONE_TAKEN',
+    });
+  }
+
   // N3: one instant drives the whole issue — the Pakistan day, `issued_at`
   // and `expires_at` can never disagree across a midnight rollover. Expiry
   // is midnight Pakistan time at the end of that day (`tokenExpiresAt`),

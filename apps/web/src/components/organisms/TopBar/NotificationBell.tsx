@@ -5,19 +5,29 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { DropdownMenu } from 'radix-ui';
+import type { Role } from '@jobbank/shared';
 import { formatDate } from '@/lib/format/date';
 import { apiFetch, friendlyApiError } from '@/lib/api/client';
+import { notificationHref } from '@/lib/notifications/href';
 
 interface NotificationItem {
   id: string;
   type: string;
   title: string;
   body: string;
+  data?: Record<string, unknown>;
   readAt: string | null;
   createdAt: string;
 }
 
-export function NotificationBell({ viewAllHref = '/notifications' }: { viewAllHref?: string }) {
+export function NotificationBell({
+  viewAllHref = '/notifications',
+  role = null,
+}: {
+  viewAllHref?: string;
+  /** Signed-in role, used to link each notification to a real page. */
+  role?: Role | null;
+}) {
   const router = useRouter();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
@@ -89,17 +99,21 @@ export function NotificationBell({ viewAllHref = '/notifications' }: { viewAllHr
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
+          side="bottom"
           sideOffset={8}
+          collisionPadding={8}
+          avoidCollisions={false}
           aria-labelledby="notification-menu-trigger"
           className="border-border bg-surface shadow-popover z-50 w-80 rounded-xl border"
         >
           <div className="border-border flex items-center justify-between border-b px-4 py-3">
             <span className="text-fg text-sm font-semibold">Notifications</span>
-            {unread > 0 && (
+            {items.length > 0 && (
               <button
                 type="button"
                 onClick={markAll}
-                className="text-primary hover:text-primary/80 text-xs font-medium"
+                disabled={unread === 0}
+                className="text-primary hover:text-primary/80 text-xs font-medium disabled:cursor-default disabled:opacity-50"
               >
                 Mark all read
               </button>
@@ -114,30 +128,51 @@ export function NotificationBell({ viewAllHref = '/notifications' }: { viewAllHr
             {items.length === 0 && !error ? (
               <p className="text-fg-muted px-4 py-8 text-center text-sm">No notifications yet.</p>
             ) : (
-              items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => item.readAt === null && markRead(item.id)}
-                  className={`hover:bg-surface-muted flex w-full items-start gap-3 px-4 py-3 text-left transition-colors ${
-                    item.readAt === null ? 'bg-primary-soft/30' : ''
-                  }`}
-                >
-                  <span
-                    className={`mt-1.5 size-2 shrink-0 rounded-full ${
-                      item.readAt === null ? 'bg-primary' : 'bg-transparent'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="text-fg truncate text-sm font-medium">{item.title}</span>
-                    {item.body && (
-                      <span className="text-fg-muted line-clamp-2 text-xs">{item.body}</span>
-                    )}
-                    <span className="text-fg-subtle text-xs">{formatDate(item.createdAt)}</span>
-                  </span>
-                </button>
-              ))
+              items.map((item) => {
+                const href = notificationHref({ type: item.type, data: item.data ?? {} }, role);
+                const content = (
+                  <>
+                    <span
+                      className={`mt-1.5 size-2 shrink-0 rounded-full ${
+                        item.readAt === null ? 'bg-primary' : 'bg-transparent'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="text-fg truncate text-sm font-medium">{item.title}</span>
+                      {item.body && (
+                        <span className="text-fg-muted line-clamp-2 text-xs">{item.body}</span>
+                      )}
+                      <span className="text-fg-subtle text-xs">{formatDate(item.createdAt)}</span>
+                    </span>
+                  </>
+                );
+                const className = `hover:bg-surface-muted flex w-full items-start gap-3 px-4 py-3 text-left transition-colors ${
+                  item.readAt === null ? 'bg-primary-soft/30' : ''
+                }`;
+                return href ? (
+                  <Link
+                    key={item.id}
+                    href={href}
+                    onClick={() => {
+                      setOpen(false);
+                      if (item.readAt === null) void markRead(item.id);
+                    }}
+                    className={className}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => item.readAt === null && markRead(item.id)}
+                    className={className}
+                  >
+                    {content}
+                  </button>
+                );
+              })
             )}
           </div>
           <div className="border-border border-t p-2">

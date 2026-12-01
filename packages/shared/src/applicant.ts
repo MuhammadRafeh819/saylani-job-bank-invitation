@@ -101,6 +101,24 @@ export const JOB_TYPE_LABELS: Record<JobType, string> = {
   DAILY_WAGE: 'Daily wage',
 };
 
+export const APPLICANT_JOB_TYPES = JOB_TYPES.filter(
+  (jobType): jobType is Exclude<JobType, 'ROTATING'> => jobType !== 'ROTATING',
+);
+
+const shiftTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a valid time');
+const shiftHoursRangeSchema = z.object({
+  startTime: shiftTimeSchema,
+  endTime: shiftTimeSchema,
+});
+
+export const shiftHoursSchema = z.object({
+  DAY: shiftHoursRangeSchema.optional(),
+  EVENING: shiftHoursRangeSchema.optional(),
+  NIGHT: shiftHoursRangeSchema.optional(),
+  ROTATING: shiftHoursRangeSchema.optional(),
+});
+export type ShiftHours = z.infer<typeof shiftHoursSchema>;
+
 export const APPLICANT_DOCUMENT_STATUSES = [
   'PENDING_UPLOAD',
   'UPLOADED',
@@ -433,35 +451,48 @@ export const certificationsSchema = z.object({
 });
 export type CertificationsInput = z.infer<typeof certificationsSchema>;
 
-export const preferencesSchema = z.object({
-  categoryCodes: z
-    .array(masterDataCodeSchema)
-    .min(1, 'Choose at least one kind of job')
-    .max(10)
-    .refine(...unique((c: string) => c, 'Each category only once')),
-  minSalaryPkr: z
-    .number()
-    .int()
-    .min(0)
-    .max(10_000_000)
-    .nullish()
-    .transform((v) => v ?? null),
-  shifts: z
-    .array(z.enum(SHIFTS))
-    .max(SHIFTS.length)
-    .refine(...unique((s: string) => s, 'Each shift only once')),
-  jobTypes: z
-    .array(z.enum(JOB_TYPES))
-    .max(JOB_TYPES.length)
-    .refine(...unique((s: string) => s, 'Each job type only once')),
-  availableFrom: z.iso
-    .date()
-    // A past "available from" is meaningless for matching (you are available
-    // now); the date must be today or later, in Pakistan time.
-    .refine((d) => d >= karachiDay(), { message: 'Available from cannot be in the past' })
-    .nullish()
-    .transform((v) => v ?? null),
-});
+export const preferencesSchema = z
+  .object({
+    categoryCodes: z
+      .array(masterDataCodeSchema)
+      .min(1, 'Choose at least one kind of job')
+      .max(10)
+      .refine(...unique((c: string) => c, 'Each category only once')),
+    minSalaryPkr: z
+      .number()
+      .int()
+      .min(0)
+      .max(10_000_000)
+      .nullish()
+      .transform((v) => v ?? null),
+    shifts: z
+      .array(z.enum(SHIFTS))
+      .max(SHIFTS.length)
+      .refine(...unique((s: string) => s, 'Each shift only once')),
+    jobTypes: z
+      .array(z.enum(JOB_TYPES))
+      .max(JOB_TYPES.length)
+      .refine(...unique((s: string) => s, 'Each job type only once')),
+    shiftHours: shiftHoursSchema.optional(),
+    availableFrom: z.iso
+      .date()
+      // A past "available from" is meaningless for matching (you are available
+      // now); the date must be today or later, in Pakistan time.
+      .refine((d) => d >= karachiDay(), { message: 'Available from cannot be in the past' })
+      .nullish()
+      .transform((v) => v ?? null),
+  })
+  .superRefine((preferences, ctx) => {
+    for (const shift of SHIFTS) {
+      if (preferences.shiftHours?.[shift] && !preferences.shifts.includes(shift)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['shiftHours', shift],
+          message: 'Choose this shift before adding its hours',
+        });
+      }
+    }
+  });
 export type PreferencesInput = z.infer<typeof preferencesSchema>;
 
 export const staffRegisterApplicantSchema = registerApplicantSchema.extend({

@@ -5,6 +5,7 @@ import {
   JOB_TYPE_LABELS,
   LANGUAGE_PROFICIENCY_LABELS,
   SHIFT_LABELS,
+  SHIFTS,
   SKILL_LEVEL_LABELS,
 } from '@jobbank/shared';
 import { AlertTriangle, Printer, RefreshCw } from 'lucide-react';
@@ -512,14 +513,27 @@ export function RegistrationPrintClient({ applicantId }: { applicantId: string }
                 <Field
                   label="Employment type"
                   value={
-                    form.preferences.jobTypes.map((type) => JOB_TYPE_LABELS[type]).join(', ') ||
-                    'Any'
+                    form.preferences.jobTypes
+                      .filter((type) => type !== 'ROTATING')
+                      .map((type) => JOB_TYPE_LABELS[type])
+                      .join(', ') || 'Any'
                   }
                 />
                 <Field
                   label="Preferred shifts"
                   value={
                     form.preferences.shifts.map((shift) => SHIFT_LABELS[shift]).join(', ') || 'Any'
+                  }
+                />
+                <Field
+                  label="Preferred shift hours"
+                  value={
+                    SHIFTS.flatMap((shift) => {
+                      const hours = form.preferences?.shiftHours?.[shift];
+                      return hours
+                        ? [`${SHIFT_LABELS[shift]}: ${hours.startTime} to ${hours.endTime}`]
+                        : [];
+                    }).join('; ') || 'Not specified'
                   }
                 />
                 <Field

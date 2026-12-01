@@ -1,6 +1,6 @@
 import 'server-only';
 import { schema } from '@jobbank/db';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '@/lib/db';
 import { getRedis } from '@/lib/redis/client';
 
@@ -18,6 +18,9 @@ export async function enqueueJobMatch(
   jobId: string,
   trigger: MatchTrigger,
 ): Promise<void> {
+  // A stale PENDING row (worker down / retry backoff) must not swallow the
+  // new request: conflict-update it so the worker retries promptly instead
+  // of waiting out its backoff. Processed/failed rows get a fresh row.
   await executor
     .insert(mo)
     .values({
@@ -25,7 +28,17 @@ export async function enqueueJobMatch(
       dedupeKey: jobId,
       payload: { job_id: jobId, trigger },
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [mo.eventType, mo.dedupeKey],
+      targetWhere: sql`${mo.status} = 'PENDING'`,
+      set: {
+        payload: { job_id: jobId, trigger },
+        status: 'PENDING',
+        attempts: 0,
+        nextAttemptAt: new Date(),
+        lastError: null,
+      },
+    });
 }
 
 export interface JobMatchFactorView {

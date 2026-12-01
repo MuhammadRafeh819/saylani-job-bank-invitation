@@ -2,7 +2,7 @@
 
 import {
   JOB_TYPE_LABELS,
-  JOB_TYPES,
+  APPLICANT_JOB_TYPES,
   preferencesSchema,
   SHIFT_LABELS,
   SHIFTS,
@@ -67,7 +67,12 @@ export function PreferencesStep({ profile, lists, bindSave }: StepProps) {
   const p = profile?.preferences;
   const [categories, setCategories] = useState<string[]>(p?.categoryCodes ?? []);
   const [shifts, setShifts] = useState<Shift[]>(p?.shifts ?? []);
-  const [jobTypes, setJobTypes] = useState<JobType[]>(p?.jobTypes ?? []);
+  const [jobTypes, setJobTypes] = useState<JobType[]>(
+    p?.jobTypes.filter((jobType) => jobType !== 'ROTATING') ?? [],
+  );
+  const [shiftHours, setShiftHours] = useState<
+    Partial<Record<Shift, { startTime: string; endTime: string }>>
+  >(p?.shiftHours ?? {});
   const [minSalary, setMinSalary] = useState(p?.minSalaryPkr?.toString() ?? '');
   const [availableFrom, setAvailableFrom] = useState(p?.availableFrom ?? '');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -79,6 +84,12 @@ export function PreferencesStep({ profile, lists, bindSave }: StepProps) {
       categoryCodes: categories,
       shifts,
       jobTypes,
+      shiftHours: Object.fromEntries(
+        shifts.flatMap((shift) => {
+          const hours = shiftHours[shift];
+          return hours && (hours.startTime || hours.endTime) ? [[shift, hours]] : [];
+        }),
+      ),
       minSalaryPkr: numberOrNull(minSalary),
       availableFrom: availableFrom || null,
     });
@@ -143,12 +154,67 @@ export function PreferencesStep({ profile, lists, bindSave }: StepProps) {
         legend="Shifts you can work"
         options={SHIFTS.map((s) => ({ value: s, label: SHIFT_LABELS[s] }))}
         value={shifts}
-        onChange={setShifts}
+        onChange={(nextShifts) => {
+          setShifts(nextShifts);
+          setShiftHours((current) => {
+            const next: typeof current = {};
+            for (const shift of SHIFTS) {
+              if (nextShifts.includes(shift) && current[shift]) next[shift] = current[shift];
+            }
+            return next;
+          });
+        }}
       />
+      {shifts.map((shift) => {
+        const hours = shiftHours[shift] ?? { startTime: '', endTime: '' };
+        return (
+          <fieldset key={shift} className="border-border grid gap-3 rounded-lg border p-3">
+            <legend className="text-fg px-1 text-sm font-medium">
+              {SHIFT_LABELS[shift]} shift hours
+            </legend>
+            <FormField
+              label={`${SHIFT_LABELS[shift]} start time`}
+              error={errors[`shiftHours.${shift}.startTime`]}
+            >
+              <Input
+                type="time"
+                value={hours.startTime}
+                onChange={(event) =>
+                  setShiftHours((current) => ({
+                    ...current,
+                    [shift]: {
+                      ...(current[shift] ?? { startTime: '', endTime: '' }),
+                      startTime: event.target.value,
+                    },
+                  }))
+                }
+              />
+            </FormField>
+            <FormField
+              label={`${SHIFT_LABELS[shift]} end time`}
+              error={errors[`shiftHours.${shift}.endTime`]}
+            >
+              <Input
+                type="time"
+                value={hours.endTime}
+                onChange={(event) =>
+                  setShiftHours((current) => ({
+                    ...current,
+                    [shift]: {
+                      ...(current[shift] ?? { startTime: '', endTime: '' }),
+                      endTime: event.target.value,
+                    },
+                  }))
+                }
+              />
+            </FormField>
+          </fieldset>
+        );
+      })}
       <CheckboxGroup
         legend="Types of job"
         columns={3}
-        options={JOB_TYPES.map((t) => ({ value: t, label: JOB_TYPE_LABELS[t] }))}
+        options={APPLICANT_JOB_TYPES.map((t) => ({ value: t, label: JOB_TYPE_LABELS[t] }))}
         value={jobTypes}
         onChange={setJobTypes}
       />

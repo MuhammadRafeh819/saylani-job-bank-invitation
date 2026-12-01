@@ -14,7 +14,7 @@ interface Props {
   /** Branch code (`KHI-GULSHAN`) rides along so a bare number can be previewed as its full code. */
   branches: (SelectOption & { code: string })[];
   cities: SelectOption[];
-  areas: SelectOption[];
+  areas: (SelectOption & { cityCode?: string })[];
   educationLevels: SelectOption[];
   skills: SelectOption[];
   languages: SelectOption[];
@@ -226,7 +226,7 @@ export function TokenRegistrationFlow({
                     {token.applicantName} · CNIC {token.cnic} · {token.phone}
                   </p>
                   <p className="text-fg-muted text-sm">
-                    {token.branchName} · issued {formatIssuedAt(token.issuedAt)} · valid until{' '}
+                    {token.branchName} · issued on {formatIssuedAt(token.issuedAt)} · valid until{' '}
                     {formatDateTime(token.expiresAt)}
                   </p>
                   <p className="text-fg-muted text-sm">{tokenState(token)}</p>
@@ -252,8 +252,9 @@ export function TokenRegistrationFlow({
             );
           })}
           <p className="text-fg-muted text-sm">
-            Token numbers repeat every day — check the name and CNIC against the applicant&apos;s
-            CNIC card before opening the form.
+            Token numbers repeat every day — the same number is issued again at each counter on a
+            new day. Match the name, CNIC <strong>and the issue date below</strong> against the
+            applicant&apos;s paper token before opening the form.
           </p>
         </section>
       )}

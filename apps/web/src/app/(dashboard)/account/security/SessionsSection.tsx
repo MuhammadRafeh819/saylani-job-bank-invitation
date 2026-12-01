@@ -19,9 +19,9 @@ interface ApiSession {
   current: boolean;
 }
 
-/** Best-effort "Chrome on Windows" label from a user-agent string. Unknown → "Unknown browser". */
+/** Best-effort "Chrome on Windows" label from a user-agent string. Missing UA → generic label. */
 function deviceLabel(userAgent: string | null): string {
-  if (!userAgent) return 'Unknown browser';
+  if (!userAgent) return 'Web browser (device not recorded)';
   const browser = userAgent.includes('Edg/')
     ? 'Edge'
     : userAgent.includes('Chrome/')
@@ -51,7 +51,14 @@ export function SessionsSection() {
   const [error, setError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
+  const [revokingStale, setRevokingStale] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+
+  const STALE_MS = 30 * 24 * 60 * 60 * 1000;
+  const staleSessions = (sessions ?? []).filter(
+    (session) =>
+      !session.current && Date.now() - new Date(session.lastActiveAt).getTime() > STALE_MS,
+  );
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +106,25 @@ export function SessionsSection() {
     }
   }
 
+  async function revokeStale() {
+    setRevokingStale(true);
+    try {
+      await Promise.all(
+        staleSessions.map((session) =>
+          apiFetch(`/api/v1/auth/sessions/${session.id}`, { method: 'DELETE' }),
+        ),
+      );
+      toast.success(
+        `${staleSessions.length} stale session${staleSessions.length === 1 ? '' : 's'} signed out`,
+      );
+      await load();
+    } catch (err) {
+      toast.error(friendlyApiError(err));
+    } finally {
+      setRevokingStale(false);
+    }
+  }
+
   return (
     <div className="text-fg-muted grid gap-4 text-sm">
       <p>
@@ -120,34 +146,56 @@ export function SessionsSection() {
 
       {sessions !== null && sessions.length > 0 && (
         <ul className="grid gap-3">
-          {sessions.map((session) => (
-            <li
-              key={session.id}
-              className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
-            >
-              <div className="grid gap-0.5">
-                <p className="text-fg flex items-center gap-2 font-medium">
-                  <MonitorSmartphone className="size-4 shrink-0" aria-hidden="true" />
-                  {deviceLabel(session.userAgent)}
-                  {session.current && <StatusPill label="This device" tone="success" />}
-                </p>
-                <p>
-                  {session.ipAddress ? `${session.ipAddress} · ` : ''}Signed in{' '}
-                  {formatDateTime(session.createdAt)}
-                </p>
-                <p>Last active {formatDateTime(session.lastActiveAt)}</p>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={revokingId === session.id}
-                onClick={() => void revokeOne(session)}
+          {[...sessions]
+            .sort(
+              (a, b) =>
+                Number(b.current) - Number(a.current) ||
+                new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime(),
+            )
+            .map((session) => (
+              <li
+                key={session.id}
+                className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
               >
-                Sign out
-              </Button>
-            </li>
-          ))}
+                <div className="grid gap-0.5">
+                  <p className="text-fg flex items-center gap-2 font-medium">
+                    <MonitorSmartphone className="size-4 shrink-0" aria-hidden="true" />
+                    {deviceLabel(session.userAgent)}
+                    {session.current && <StatusPill label="This device" tone="success" />}
+                    {!session.current &&
+                      Date.now() - new Date(session.lastActiveAt).getTime() > STALE_MS && (
+                        <StatusPill label="Stale session" tone="warning" />
+                      )}
+                  </p>
+                  <p>
+                    {session.ipAddress ? `${session.ipAddress} · ` : ''}Signed in{' '}
+                    {formatDateTime(session.createdAt)}
+                  </p>
+                  <p>Last active {formatDateTime(session.lastActiveAt)}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={revokingId === session.id}
+                  onClick={() => void revokeOne(session)}
+                >
+                  Sign out
+                </Button>
+              </li>
+            ))}
         </ul>
+      )}
+
+      {sessions !== null && staleSessions.length > 0 && (
+        <Button
+          variant="secondary"
+          className="justify-self-start"
+          loading={revokingStale}
+          onClick={() => void revokeStale()}
+        >
+          <LogOut aria-hidden="true" /> Sign out {staleSessions.length} stale session
+          {staleSessions.length === 1 ? '' : 's'}
+        </Button>
       )}
 
       {sessions !== null && sessions.length > 1 && (

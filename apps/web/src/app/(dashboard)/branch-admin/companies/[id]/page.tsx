@@ -23,7 +23,7 @@ export default async function BranchAdminCompanyDetailPage({
       company={company}
       onboarding={onboarding}
       canSuspend={actor.permissions.has('company:suspend')}
-      canManage={false}
+      canManage={actor.permissions.has('company:manage')}
       canOnboard
       canVerify={
         actor.permissions.has('company:verify') &&
@@ -31,7 +31,10 @@ export default async function BranchAdminCompanyDetailPage({
         actor.branchIds.includes(company.branch.id)
       }
       jobs={jobs}
-      canManageJobs={actor.permissions.has('job:manage')}
+      // BA-4: Branch Admin holds job:manage, but staffCreateJob rejects
+      // Branch Admin ("Only Staff and Verifier can post jobs", 2026-11-12).
+      // Hide the Add job UI so the panel matches the server rule.
+      canManageJobs={false}
       categories={categories.map((item) => ({ code: item.code, label: item.label }))}
     />
   );

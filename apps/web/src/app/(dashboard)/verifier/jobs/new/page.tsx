@@ -1,7 +1,7 @@
 import { requireRole } from '@/domains/auth';
 import { listCompanies } from '@/domains/company';
 import { listMasterData } from '@/domains/settings';
-import { StaffPostJobForm } from '../../../branch-admin/jobs/new/_components/StaffPostJobForm';
+import { StaffPostJobForm } from '../../../_components/jobs/StaffPostJobForm';
 
 export const metadata = { title: 'Post a job' };
 

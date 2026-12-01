@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { JOB_SORTABLE, jobFilters, listJobs, staffCreateJob } from '@/domains/job';
 import { apiHandler, created, ok } from '@/domains/shared/http';
 import { parseListQuery } from '@/domains/shared/pagination';
-import { createJobSchema, jobRequirementsSchema } from '@jobbank/shared';
+import { createJobSchema, jobLocationSchema, jobRequirementsSchema } from '@jobbank/shared';
 
 /** GET /api/v1/jobs — branch-scoped job list (Branch Admin / Super Admin). */
 export const GET = apiHandler({
@@ -24,10 +24,17 @@ export const POST = apiHandler({
   body: createJobSchema.extend({
     companyId: z.uuid(),
     requirements: jobRequirementsSchema.optional(),
+    location: jobLocationSchema.optional(),
   }),
   handler: async ({ ctx, actor, body }) => {
-    const { companyId, requirements, ...input } = body;
-    const job = await staffCreateJob({ ...ctx, actor: actor! }, companyId, input, requirements);
+    const { companyId, requirements, location, ...input } = body;
+    const job = await staffCreateJob(
+      { ...ctx, actor: actor! },
+      companyId,
+      input,
+      requirements,
+      location,
+    );
     return created(job);
   },
 });

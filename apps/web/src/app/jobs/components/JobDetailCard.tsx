@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Banknote, Bookmark, Briefcase, MapPin, Share2 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useState } from 'react';
+import { toast } from '@/components/molecules';
 import { ApiClientError, apiFetch, friendlyApiError } from '@/lib/api/client';
 import type { JobSummary } from '../data';
 
@@ -32,6 +33,7 @@ export function JobDetailCard({ job, isApplicant, saved, onToggleSaved }: JobDet
     if (navigator.share) {
       try {
         await navigator.share({ title: job.title, url });
+        toast.success('Job shared.');
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -40,8 +42,10 @@ export function JobDetailCard({ job, isApplicant, saved, onToggleSaved }: JobDet
     try {
       await navigator.clipboard.writeText(url);
       setMessage('Job link copied.');
+      toast.success('Job link copied.');
     } catch {
       setMessage(`Copy this job link to share: ${url}`);
+      toast.info('Copy the job link to share it.');
     }
   }
 

@@ -730,7 +730,7 @@ async function notifyApplicantOfInterviewUpdate(
   newStatus: string,
 ): Promise<void> {
   const [applicantRow] = await db
-    .select({ userId: schema.applicants.userId })
+    .select({ userId: schema.applicants.userId, fullName: schema.applicants.fullName })
     .from(schema.applicants)
     .where(eq(schema.applicants.id, applicantId))
     .limit(1);
@@ -1131,7 +1131,10 @@ async function notifyReferral(
   view: ApplicationView,
 ): Promise<void> {
   const [applicantRow] = await db
-    .select({ userId: schema.applicants.userId })
+    .select({
+      userId: schema.applicants.userId,
+      fullName: schema.applicants.fullName,
+    })
     .from(schema.applicants)
     .where(eq(schema.applicants.id, applicantId))
     .limit(1);
@@ -1161,9 +1164,14 @@ async function notifyReferral(
       ? notifyCompanyEmployers(db, jobRow.companyId, ({ userId }) => ({
           userId,
           type: 'APPLICANT_REFERRED',
-          title: `New candidate referred — ${view.jobTitle}`,
-          body: `Job Bank has referred a candidate for your ${view.jobTitle} opening.`,
-          data: { applicationId: view.id, jobId: view.jobId, applicantId },
+          title: `${applicantRow?.fullName ?? 'Candidate'} referred — ${view.jobTitle}`,
+          body: `Job Bank has referred ${applicantRow?.fullName ?? 'a candidate'} for your ${view.jobTitle} opening.`,
+          data: {
+            applicationId: view.id,
+            jobId: view.jobId,
+            applicantId,
+            applicantName: applicantRow?.fullName ?? null,
+          },
         }))
       : Promise.resolve(),
   ]);

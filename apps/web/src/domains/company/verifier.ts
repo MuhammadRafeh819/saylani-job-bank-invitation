@@ -11,6 +11,7 @@ import {
   workingDaysBetween,
 } from '@/domains/settings';
 import { runCommand } from '@/domains/shared/audit';
+import { notifyBranchAdmins } from '@/domains/notifications';
 import {
   ConflictError,
   ForbiddenError,
@@ -575,6 +576,11 @@ export async function requestInfo(
     body: `The Branch Admin asked for more information about ${view.details.legalName}: ${input.note}`,
     data: { companyId },
   })).catch((err) => ctx.log.error('company info-request notification failed', { companyId, err }));
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company information requested',
+    body: `More information was requested for ${view.details.legalName}.`,
+    data: { section: 'companies', companyId },
+  });
   return view;
 }
 
@@ -723,6 +729,11 @@ export async function verifyCompany(
     body: `${view.details.legalName} has been verified and can now post jobs.`,
     data: { companyId },
   })).catch((err) => ctx.log.error('company verify notification failed', { companyId, err }));
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company verified',
+    body: `${view.details.legalName} was verified.`,
+    data: { section: 'companies', companyId },
+  });
   return view;
 }
 
@@ -803,5 +814,10 @@ export async function rejectCompany(
     body: `${view.details.legalName} was not verified (${rejectionLabels[input.reasonCode] ?? input.reasonCode}). ${input.note}`,
     data: { companyId, reasonCode: input.reasonCode },
   })).catch((err) => ctx.log.error('company reject notification failed', { companyId, err }));
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company verification rejected',
+    body: `${view.details.legalName} was not verified.`,
+    data: { section: 'companies', companyId },
+  });
   return view;
 }

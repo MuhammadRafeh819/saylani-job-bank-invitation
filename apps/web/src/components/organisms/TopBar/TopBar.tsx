@@ -2,6 +2,8 @@
 
 import { ChevronDown, Menu, Search, Command } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Button } from '@/components/atoms/Button';
 import { Select } from '@/components/atoms/Select';
@@ -17,8 +19,27 @@ export function TopBar({
   userMenuItems = [],
   actions,
   notificationsHref,
+  searchHref,
+  role = null,
   className,
 }: TopBarProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [search, setSearch] = useState('');
+
+  // Mirror the URL ?q= into the box so the header search stays in sync with
+  // the list-page filters (clearing the list search also clears the header).
+  const urlQ = searchParams.get('q') ?? '';
+  useEffect(() => {
+    setSearch(urlQ);
+  }, [urlQ]);
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!searchHref || !search.trim()) return;
+    router.push(`${searchHref}?q=${encodeURIComponent(search.trim())}`);
+  };
+
   return (
     <header
       className={cn(
@@ -41,10 +62,10 @@ export function TopBar({
 
       {/* Search bar — left-anchored */}
       <div className="hidden w-full max-w-xs md:flex">
-        <label className="sr-only" htmlFor="topbar-search">
-          Search
-        </label>
-        <div className="relative w-full">
+        <form role="search" className="relative w-full" onSubmit={submitSearch}>
+          <label className="sr-only" htmlFor="topbar-search">
+            Search
+          </label>
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
             style={{ color: 'var(--fg-muted)' }}
@@ -53,7 +74,15 @@ export function TopBar({
           <input
             id="topbar-search"
             type="search"
-            placeholder="Search…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={
+              role === 'VERIFIER'
+                ? 'Search companies…'
+                : role === 'BRANCH_ADMIN'
+                  ? 'Search applicants…'
+                  : 'Search…'
+            }
             className="w-full rounded-xl border py-2 pr-10 pl-9 text-sm transition-colors outline-none focus:ring-2"
             style={{
               borderColor: 'var(--border)',
@@ -68,7 +97,7 @@ export function TopBar({
           >
             <Command className="size-3" />K
           </span>
-        </div>
+        </form>
       </div>
 
       {/* Spacer pushes right-side items to the end */}
@@ -93,7 +122,7 @@ export function TopBar({
         {actions}
 
         {/* Notification bell */}
-        <NotificationBell viewAllHref={notificationsHref} />
+        <NotificationBell viewAllHref={notificationsHref} role={role} />
       </div>
 
       {user && (

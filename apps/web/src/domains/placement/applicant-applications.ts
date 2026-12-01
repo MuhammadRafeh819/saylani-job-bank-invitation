@@ -3,6 +3,7 @@ import { schema } from '@jobbank/db';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { runCommand, type RequestContext } from '@/domains/shared/audit';
+import { notifyBranchAdmins } from '@/domains/notifications';
 import {
   ConflictError,
   ForbiddenError,
@@ -68,6 +69,7 @@ export async function applyToJob(
     .select({
       id: applicants.id,
       branchId: applicants.branchId,
+      fullName: applicants.fullName,
       status: applicants.status,
       identityStatus: applicants.identityStatus,
     })
@@ -89,6 +91,7 @@ export async function applyToJob(
     .select({
       id: jobs.id,
       branchId: jobs.branchId,
+      title: jobs.title,
     })
     .from(jobs)
     .innerJoin(companies, eq(companies.id, jobs.companyId))
@@ -183,6 +186,16 @@ export async function applyToJob(
       return row.id;
     });
 
+    await notifyBranchAdmins(ctx, job.branchId, {
+      title: 'New job application',
+      body: `${applicant.fullName} applied for ${job.title}.`,
+      data: {
+        section: 'applications',
+        applicationId,
+        applicantId: applicant.id,
+        jobId: job.id,
+      },
+    });
     return {
       id: applicationId,
       jobId: job.id,

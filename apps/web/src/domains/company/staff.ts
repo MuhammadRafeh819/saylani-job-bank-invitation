@@ -33,7 +33,11 @@ import {
 } from 'drizzle-orm';
 import { z } from 'zod';
 import { getBranchContact } from '@/domains/branch';
-import { createNotification, notifyCompanyEmployers } from '@/domains/notifications';
+import {
+  createNotification,
+  notifyBranchAdmins,
+  notifyCompanyEmployers,
+} from '@/domains/notifications';
 import { assertActiveMasterData, masterDataLabels } from '@/domains/settings';
 import { runCommand } from '@/domains/shared/audit';
 import {
@@ -315,6 +319,11 @@ export async function suspendCompany(
     });
   });
   const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company suspended',
+    body: `${view.details.legalName} was suspended.`,
+    data: { section: 'companies', companyId },
+  });
   // M25 — the company's employer users must hear their company was
   // suspended (until now only the audit log recorded it). Best-effort,
   // post-commit, following the placement notification pattern.
@@ -350,6 +359,11 @@ export async function reinstateCompany(
     });
   });
   const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company reinstated',
+    body: `${view.details.legalName} was reinstated.`,
+    data: { section: 'companies', companyId },
+  });
   // M25 — same as suspend: the employer users hear the company is live again.
   void notifyCompanyEmployers(db, companyId, ({ userId }) => ({
     userId,
@@ -429,7 +443,13 @@ export async function assignVerifier(
     body: `You have been assigned to verify ${company.legalName}. Reason: ${input.reason}`,
     data: { companyId, verifierId: input.verifierId, reason: input.reason },
   }).catch((err) => ctx.log.error('assign verifier notification failed', { companyId, err }));
-  return getCompanyDetail(ctx.actor, companyId);
+  const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Verifier assigned',
+    body: `A verifier was assigned to ${view.details.legalName}.`,
+    data: { section: 'companies', companyId },
+  });
+  return view;
 }
 
 /** Super Admin or Branch Admin changes the company's branch without re-verification.
@@ -486,6 +506,11 @@ export async function transferCompany(
   // only the audit log recorded it). Best-effort, post-commit.
   if (transferredTo) {
     const branchName = transferredTo;
+    await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+      title: 'Company transferred to this branch',
+      body: `${view.details.legalName} is now served by ${branchName}.`,
+      data: { section: 'companies', companyId },
+    });
     void notifyCompanyEmployers(db, companyId, ({ userId }) => ({
       userId,
       type: 'COMPANY_TRANSFERRED',
@@ -932,7 +957,13 @@ export async function markCompanyRegistrationVerifiedSigned(
     }
     throw error;
   }
-  return getCompanyDetail(ctx.actor, companyId);
+  const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'New company registered',
+    body: `${view.details.legalName} was registered for review.`,
+    data: { section: 'companies', companyId },
+  });
+  return view;
 }
 
 /** Return a field-visit company or a verifier's info-request response to review. */
@@ -1035,7 +1066,13 @@ export async function resubmitOnboardedCompany(
       metadata: { round: round.round, slaDueOn: dueOn },
     });
   });
-  return getCompanyDetail(ctx.actor, companyId);
+  const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company sent back for review',
+    body: `${view.details.legalName} is under review.`,
+    data: { section: 'companies', companyId },
+  });
+  return view;
 }
 
 /** Auto-return a completed verifier response as soon as its last required save lands. */
@@ -1199,7 +1236,13 @@ export async function setOnboardedCompanyHeadOffice(
       'Verifier saved the requested head office information.',
     );
   }
-  return getCompanyDetail(ctx.actor, companyId);
+  const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company head office updated',
+    body: `The head-office information for ${view.details.legalName} was updated.`,
+    data: { section: 'companies', companyId },
+  });
+  return view;
 }
 
 const LEGAL_FIELDS = new Set<string>(COMPANY_LEGAL_FIELDS);
@@ -1370,5 +1413,11 @@ export async function correctCompanyDetails(
   if (isVerifier) {
     await autoResubmitInfoRequestIfReady(ctx, companyId, input.reason);
   }
-  return getCompanyDetail(ctx.actor, companyId);
+  const view = await getCompanyDetail(ctx.actor, companyId);
+  await notifyBranchAdmins(ctx, view.branch?.id ?? null, {
+    title: 'Company details updated',
+    body: `The details for ${view.details.legalName} were updated.`,
+    data: { section: 'companies', companyId },
+  });
+  return view;
 }

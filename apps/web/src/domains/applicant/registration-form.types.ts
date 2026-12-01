@@ -5,6 +5,7 @@ import type {
   LanguageProficiency,
   Shift,
   SkillLevel,
+  ShiftHours,
 } from '@jobbank/shared';
 
 export interface RegistrationFormData {
@@ -59,6 +60,7 @@ export interface RegistrationFormData {
     minSalaryPkr: number | null;
     shifts: Shift[];
     jobTypes: JobType[];
+    shiftHours?: ShiftHours;
     willingRadiusM: number | null;
     availableFrom: string | null;
   } | null;

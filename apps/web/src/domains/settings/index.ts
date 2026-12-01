@@ -25,7 +25,9 @@ export {
   getGlobalSettings,
   getSetting,
   getWorkingCalendar,
+  listBranchSettings,
   listSettings,
+  updateBranchSetting,
   updateGlobalSetting,
   type SettingView,
 } from './settings';

@@ -9,6 +9,7 @@ import {
   IDENTITY_STATUSES,
   LANGUAGE_PROFICIENCIES,
   SKILL_LEVELS,
+  type ShiftHours,
 } from '@jobbank/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -17,6 +18,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   smallint,
@@ -256,6 +258,7 @@ export const applicantPreferences = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    shiftHours: jsonb().$type<ShiftHours>().notNull().default({}),
     jobTypes: text()
       .array()
       .notNull()

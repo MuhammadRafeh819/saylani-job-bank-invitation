@@ -11,11 +11,11 @@ import {
 } from '@jobbank/shared';
 import { ArrowLeft, ExternalLink, Pause, Pencil, Play, PlusCircle, Printer } from 'lucide-react';
 import NextLink from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, Input, Link, Select, StatusPill, Textarea } from '@/components/atoms';
-import { FormField, KeyValue } from '@/components/molecules';
+import { Badge, Button, Input, Select, StatusPill, Textarea } from '@/components/atoms';
+import { FormField, KeyValue, toast } from '@/components/molecules';
 import { apiFetch, friendlyApiError } from '@/lib/api/client';
 import { formatDate } from '@/lib/format/date';
 import { putWithProgress } from '@/lib/upload/put-with-progress';
@@ -51,7 +51,7 @@ const STATUS_PILL: Record<
   SUBMITTED: { label: 'Submitted', variant: 'info' },
   UNDER_VERIFICATION: { label: 'Under review', variant: 'info' },
   INFO_REQUESTED: { label: 'Info needed', variant: 'warning' },
-  RESUBMITTED: { label: 'Resubmitted', variant: 'info' },
+  RESUBMITTED: { label: 'Under review', variant: 'info' },
   VERIFIED: { label: 'Verified', variant: 'success' },
   REJECTED: { label: 'Not approved', variant: 'danger' },
   SUSPENDED: { label: 'Suspended', variant: 'danger' },
@@ -80,6 +80,7 @@ export function StaffCompanyPanel({
   categories: { code: string; label: string }[];
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const isVerifierRoute = pathname.includes('/verifier/');
   const isBranchAdminRoute = pathname.includes('/branch-admin/');
   const backHref = pathname.includes('super-admin')
@@ -110,6 +111,7 @@ export function StaffCompanyPanel({
   const [resubmitNote, setResubmitNote] = useState('');
   const [showResubmitForm, setShowResubmitForm] = useState(false);
   const [printReady, setPrintReady] = useState(false);
+  const [postJobNavigating, setPostJobNavigating] = useState(false);
   // True once the print form's QR code and logo have settled. The Print
   // button stays disabled until then — and until the industry label fetch
   // has settled too, or the form prints the raw industry code.
@@ -128,16 +130,25 @@ export function StaffCompanyPanel({
     onboarding &&
     ((company_.status === 'DRAFT' && !verifiedSigned) || company_.status === 'INFO_REQUESTED'),
   );
-  const canUploadCompanyDocuments = Boolean(company_.headOffice && company_.branch);
+  const canUploadCompanyDocuments = Boolean(company_.branch);
   const hasRequiredDocumentForSignature =
     company_.requiredDocuments.length === 0 ||
-    company_.requiredDocuments.some((code) =>
+    company_.requiredDocuments.every((code) =>
       company_.documents.some(
         (document) => document.typeCode === code && document.reviewStatus !== 'REJECTED',
       ),
     );
+  const missingSignaturePrerequisites = [
+    ...(!company_.headOffice ? ['head office'] : []),
+    ...(!hasRequiredDocumentForSignature ? ['required CNIC/document uploads'] : []),
+  ];
+  const signaturePrerequisiteReason =
+    missingSignaturePrerequisites.length > 0
+      ? `Missing: ${missingSignaturePrerequisites.join(' and ')}`
+      : '';
   const [industries, setIndustries] = useState<MasterDataOption[]>([]);
   const [cities, setCities] = useState<MasterDataOption[]>([]);
+  const [areas, setAreas] = useState<MasterDataOption[]>([]);
   // Head office form (H3): the onboard form only records the address as a
   // note, so onboarded companies reach review with no location row.
   const [showHqForm, setShowHqForm] = useState(false);
@@ -175,10 +186,27 @@ export function StaffCompanyPanel({
       .catch(() => {
         // City select falls back to an empty list; the head-office form stays unusable until it loads.
       });
+    apiFetch<MasterDataOption[]>('/api/v1/master-data?type=AREA')
+      .then(({ data }) => {
+        if (active) setAreas(data ?? []);
+      })
+      .catch(() => {
+        // Area select falls back to an empty list.
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  // V-2: the head-office Area is a picker over the chosen city's AREA master
+  // data — typed labels like "Gulshan-e-Iqbal" are not AREA codes, so the
+  // server rejected them with the shared code-format message.
+  const hqAreaOptions = (() => {
+    const city = cities.find((c) => c.code === hqCity);
+    return areas
+      .filter((a) => !city || a.parentId === city.id)
+      .map((a) => ({ value: a.code, label: a.label }));
+  })();
 
   const industryLabel =
     industries.find((i) => i.code === company_.details.industryCode)?.label ?? null;
@@ -212,8 +240,11 @@ export function StaffCompanyPanel({
       setCompany_(saved);
       setShowSuspendForm(false);
       setSuspendNote('');
+      toast.success(status === 'SUSPENDED' ? 'Company suspended.' : 'Company reinstated.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -226,7 +257,9 @@ export function StaffCompanyPanel({
       );
       window.open(data.url, '_blank');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     }
   }
 
@@ -252,8 +285,11 @@ export function StaffCompanyPanel({
         { method: 'POST' },
       );
       setCompany_(saved);
+      toast.success('Document uploaded.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setUploadingDoc(null);
     }
@@ -307,10 +343,7 @@ export function StaffCompanyPanel({
       ? []
       : ['mark the paper registration form verified and signed']),
   ];
-  const canDirectlyVerifyOnboardedDraft = Boolean(
-    isBranchAdminRoute && canVerify && onboarding && company_.status === 'DRAFT',
-  );
-  const canVerifyCompany = canDirectlyVerifyOnboardedDraft || verificationBlockers.length === 0;
+  const canVerifyCompany = verificationBlockers.length === 0;
   const [showInfoForm, setShowInfoForm] = useState(false);
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [infoText, setInfoText] = useState('');
@@ -334,8 +367,16 @@ export function StaffCompanyPanel({
       setInfoText('');
       setRejectReason('');
       setRejectNote('');
+      const messages: Record<string, string> = {
+        verify: 'Company verified.',
+        'request-info': 'Request for information sent.',
+        reject: 'Company rejected.',
+      };
+      toast.success(messages[action] ?? 'Saved.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -356,8 +397,13 @@ export function StaffCompanyPanel({
       setCompany_(saved);
       setDocRejectId(null);
       setDocRejectNote('');
+      toast.success(
+        decision === 'ACCEPTED' ? 'Document accepted.' : 'Document rejected and noted.',
+      );
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -374,8 +420,11 @@ export function StaffCompanyPanel({
       }>(`/api/v1/companies/${company_.id}/registration-form/verified-signed`, { method: 'POST' });
       setCompany_(data.company);
       setVerifiedSigned(true);
+      toast.success('Registration form marked as verified and signed.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -409,9 +458,18 @@ export function StaffCompanyPanel({
   function pickHqSuggestion(r: GeocodeResult) {
     setHqLat(r.lat);
     setHqLng(r.lng);
-    setHqAddress(r.addressLine);
-    setHqSearch(r.addressLine);
+    // Keep the user's Search address text. The suggestion only fills the
+    // separate full-address and structured city/area fields.
+    if (hqAddress.trim().length === 0) setHqAddress(r.addressLine);
     if (r.cityCode && cities.some((c) => c.code === r.cityCode)) setHqCity(r.cityCode);
+    if (r.addressLine) {
+      const matchingArea = areas.find(
+        (area) =>
+          r.addressLine.toLowerCase().includes(area.label.toLowerCase()) ||
+          r.display.toLowerCase().includes(area.label.toLowerCase()),
+      );
+      if (matchingArea) setHqArea(matchingArea.code);
+    }
     setHqSuggestions([]);
     setShowHqSuggestions(false);
   }
@@ -419,13 +477,42 @@ export function StaffCompanyPanel({
   async function saveHeadOffice() {
     setPending('head-office');
     setError(null);
+    // If no place was picked from the suggestions, try to locate the typed
+    // address first so the coordinates are still recorded.
+    let lat = hqLat;
+    let lng = hqLng;
+    if (lat === 0 && lng === 0) {
+      const cityLabel = cities.find((c) => c.code === hqCity)?.label ?? hqCity;
+      try {
+        const { data } = await apiFetch<GeocodeResult[]>(
+          `/api/v1/geocode/search?q=${encodeURIComponent(`${hqAddress}, ${cityLabel}`)}`,
+        );
+        const match = data?.[0];
+        if (match) {
+          lat = match.lat;
+          lng = match.lng;
+          setHqLat(lat);
+          setHqLng(lng);
+        }
+      } catch {
+        // Leave the coordinates unset; the error below explains how to fix it.
+      }
+    }
+    if (lat === 0 && lng === 0) {
+      const message =
+        'We could not find coordinates for that address. Search for the address above and pick the matching place, then save again.';
+      setError(message);
+      toast.error(message);
+      setPending(null);
+      return;
+    }
     try {
       const { data: saved } = await apiFetch<CompanyView>(
         `/api/v1/companies/${company_.id}/head-office`,
         {
           method: 'POST',
           body: {
-            location: { lat: hqLat, lng: hqLng },
+            location: { lat, lng },
             addressLine: hqAddress,
             cityCode: hqCity,
             areaCode: hqArea || undefined,
@@ -434,8 +521,11 @@ export function StaffCompanyPanel({
       );
       setCompany_(saved);
       setShowHqForm(false);
+      toast.success('Head office saved.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -452,8 +542,11 @@ export function StaffCompanyPanel({
       setCompany_(saved);
       setShowResubmitForm(false);
       setResubmitNote('');
+      toast.success('Company sent back for review.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -532,8 +625,11 @@ export function StaffCompanyPanel({
       });
       setCompany_(saved);
       setShowCorrectForm(false);
+      toast.success('Company details corrected.');
     } catch (err) {
-      setError(friendlyApiError(err));
+      const message = friendlyApiError(err);
+      setError(message);
+      toast.error(message);
     } finally {
       setPending(null);
     }
@@ -575,20 +671,28 @@ export function StaffCompanyPanel({
             {canAcceptResubmission && (
               <Button
                 loading={pending === 'verify'}
+                disabled={!canVerifyCompany}
+                title={!canVerifyCompany ? verificationBlockers.join('; ') : undefined}
                 onClick={() => void callReviewAction('verify', { note: null })}
               >
                 Accept resubmission
               </Button>
             )}
             {postJobHref && (
-              <Link href={postJobHref}>
-                <Button size="sm">
-                  <PlusCircle className="mr-1.5 size-4" />
-                  Post a job
-                </Button>
-              </Link>
+              <Button
+                size="sm"
+                loading={postJobNavigating}
+                leftIcon={<PlusCircle />}
+                onClick={() => {
+                  if (postJobNavigating) return;
+                  setPostJobNavigating(true);
+                  router.push(postJobHref);
+                }}
+              >
+                Post a job
+              </Button>
             )}
-            {onboarding && !isVerifierRoute && !isBranchAdminRoute && (
+            {onboarding && (
               <Button
                 variant="secondary"
                 leftIcon={<Printer />}
@@ -600,23 +704,23 @@ export function StaffCompanyPanel({
                   : 'Preparing print…'}
               </Button>
             )}
-            {!isVerifierRoute &&
-              (!isBranchAdminRoute || canVerify) &&
+            {canOnboard && onboarding && company_.status === 'DRAFT' && !verifiedSigned && (
+              <Button
+                loading={pending === 'verified-signed'}
+                disabled={missingSignaturePrerequisites.length > 0}
+                title={signaturePrerequisiteReason || undefined}
+                onClick={() => void markAsVerifiedSigned()}
+              >
+                Mark as verified &amp; signed
+              </Button>
+            )}
+            {signaturePrerequisiteReason &&
               canOnboard &&
-              onboarding &&
               company_.status === 'DRAFT' &&
               !verifiedSigned && (
-                <Button
-                  loading={pending === (isBranchAdminRoute ? 'verify' : 'verified-signed')}
-                  disabled={!isBranchAdminRoute && !hasRequiredDocumentForSignature}
-                  onClick={() =>
-                    isBranchAdminRoute
-                      ? void callReviewAction('verify', { note: null })
-                      : void markAsVerifiedSigned()
-                  }
-                >
-                  Mark as verified &amp; signed
-                </Button>
+                <p className="text-fg-muted text-sm" role="status">
+                  {signaturePrerequisiteReason}.
+                </p>
               )}
             {canOnboard &&
               !isVerifierRoute &&
@@ -700,12 +804,9 @@ export function StaffCompanyPanel({
               </Button>
             )}
           </div>
-          {!canVerifyCompany && !canDirectlyVerifyOnboardedDraft && (
+          {!canVerifyCompany && (
             <p className="text-fg-muted text-sm" role="status">
-              {canAcceptResubmission
-                ? 'Accepting this resubmission will verify the company despite:'
-                : 'Before verifying,'}{' '}
-              {verificationBlockers.join('; ')}.
+              {'Before verifying,'} {verificationBlockers.join('; ')}.
             </p>
           )}
           {showInfoForm && (
@@ -815,9 +916,18 @@ export function StaffCompanyPanel({
                   e.preventDefault();
                   void saveHeadOffice();
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setShowHqSuggestions(false);
+                    setHqSuggestions([]);
+                  }
+                }}
               >
-                <div className="relative">
-                  <FormField label="Search address" required>
+                <div>
+                  <FormField
+                    label="Search address"
+                    hint="Optional. Use suggestions for coordinates, or type a full address and save."
+                  >
                     <Input
                       placeholder="Type the office address, e.g. Gulshan-e-Iqbal, Karachi"
                       value={hqSearch}
@@ -828,7 +938,10 @@ export function StaffCompanyPanel({
                   </FormField>
                   {hqSearching && <p className="text-fg-muted mt-1 text-xs">Searching…</p>}
                   {showHqSuggestions && (
-                    <ul className="border-border bg-surface absolute top-full z-10 mt-1 w-full overflow-hidden rounded-xl border shadow-lg">
+                    <ul
+                      className="border-border bg-surface relative z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border shadow-lg"
+                      role="listbox"
+                    >
                       {hqSuggestions.map((r, i) => (
                         <li key={i}>
                           <button
@@ -859,16 +972,21 @@ export function StaffCompanyPanel({
                   <FormField label="City" required>
                     <Select
                       value={hqCity}
-                      onChange={(e) => setHqCity(e.target.value)}
+                      onChange={(e) => {
+                        setHqCity(e.target.value);
+                        setHqArea('');
+                      }}
                       options={cities.map((c) => ({ value: c.code, label: c.label }))}
                       placeholder="Choose a city"
                     />
                   </FormField>
                   <FormField label="Area">
-                    <Input
-                      placeholder="e.g. Gulshan-e-Iqbal"
+                    <Select
                       value={hqArea}
                       onChange={(e) => setHqArea(e.target.value)}
+                      options={hqAreaOptions}
+                      placeholder={hqCity ? 'Choose an area' : 'Choose a city first'}
+                      disabled={!hqCity}
                     />
                   </FormField>
                 </div>
@@ -876,9 +994,7 @@ export function StaffCompanyPanel({
                   <Button
                     type="submit"
                     loading={pending === 'head-office'}
-                    disabled={
-                      !(hqLat !== 0 && hqLng !== 0 && hqAddress.trim().length >= 5 && hqCity)
-                    }
+                    disabled={hqAddress.trim().length < 5 || !hqCity || hqSearching}
                   >
                     Save head office
                   </Button>
@@ -1121,6 +1237,31 @@ export function StaffCompanyPanel({
         </section>
       )}
 
+      {company_.headOffice && (
+        <section className="border-border bg-surface grid gap-4 rounded-xl border p-5">
+          <h2 className="text-fg font-semibold">Head office</h2>
+          <KeyValue
+            columns={2}
+            items={[
+              { label: 'Address', value: company_.headOffice.addressLine || '—' },
+              {
+                label: 'City',
+                value:
+                  cities.find((city) => city.code === company_.headOffice?.cityCode)?.label ??
+                  company_.headOffice.cityCode,
+              },
+              {
+                label: 'Area',
+                value: company_.headOffice.areaCode
+                  ? (areas.find((area) => area.code === company_.headOffice?.areaCode)?.label ??
+                    company_.headOffice.areaCode)
+                  : '—',
+              },
+            ]}
+          />
+        </section>
+      )}
+
       <section className="border-border bg-surface grid gap-4 rounded-xl border p-5">
         <h2 className="text-fg font-semibold">Primary contact</h2>
         {company_.contacts.length === 0 ? (
@@ -1142,7 +1283,9 @@ export function StaffCompanyPanel({
         )}
       </section>
 
-      {(company_.documents.length > 0 || canUploadDocs) && (
+      {(company_.documents.length > 0 ||
+        canUploadDocs ||
+        company_.requiredDocuments.length > 0) && (
         <section
           id="company-documents"
           className="border-border bg-surface grid gap-4 rounded-xl border p-5"
@@ -1157,8 +1300,7 @@ export function StaffCompanyPanel({
           )}
           {canUploadDocs && !canUploadCompanyDocuments && (
             <p className="text-fg-muted text-sm" role="status">
-              Save the head office location above and make sure this company has a branch before
-              uploading documents.
+              Make sure this company has a branch before uploading documents.
             </p>
           )}
           {canUploadDocs ? (
@@ -1359,6 +1501,16 @@ export function StaffCompanyPanel({
             </div>
           ) : (
             <div className="grid gap-3">
+              {company_.requiredDocuments
+                .filter((code) => !company_.documents.some((d) => d.typeCode === code))
+                .map((code) => (
+                  <div key={code} className="flex items-center justify-between gap-3">
+                    <div className="grid gap-0.5">
+                      <p className="text-fg text-sm font-medium">{code.replace(/_/g, ' ')}</p>
+                      <p className="text-fg-muted text-xs">Not uploaded yet</p>
+                    </div>
+                  </div>
+                ))}
               {company_.documents.map((doc) => (
                 <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div className="grid gap-0.5">
@@ -1456,7 +1608,7 @@ export function StaffCompanyPanel({
         jobs={jobs}
         categories={categories}
         canManage={canManageJobs}
-        canCreate={company_.status === 'VERIFIED'}
+        canCreate={company_.status === 'VERIFIED' && !isBranchAdminRoute}
         jobLinkBasePath={
           pathname.startsWith('/branch-admin/')
             ? `/branch-admin/companies/${company_.id}`

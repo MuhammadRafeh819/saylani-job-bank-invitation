@@ -37,9 +37,14 @@ async function Shell({
   // Sidebar "Company Registration" button (2026-11-12): Verifier only.
   // Super Admin and Branch Admin no longer register companies — the
   // server rejects them in staffOnboardCompany too. Staff never
-  // registers companies.
+  // registers companies. BA-8: gate on the ACTOR's role set, not the
+  // current route — a dual-role (Branch Admin + Verifier) user on the
+  // verifier route saw the dialog and then got "Only Verifier can
+  // register companies" from the server.
   const companyRegistrationBranches =
-    role === 'VERIFIER'
+    role === 'VERIFIER' &&
+    !actor.roles.includes('BRANCH_ADMIN') &&
+    !actor.roles.includes('SUPER_ADMIN')
       ? branchOptions
           ?.filter((branch) => branch.isActive)
           .map((branch) => ({ value: branch.id, label: branch.name }))

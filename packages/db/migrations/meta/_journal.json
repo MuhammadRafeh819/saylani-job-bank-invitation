@@ -393,6 +393,13 @@
       "when": 1795938471264,
       "tag": "0055_applied_application_status",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796135578079,
+      "tag": "0056_applicant_preference_shift_hours",
+      "breakpoints": true
     }
   ]
 }

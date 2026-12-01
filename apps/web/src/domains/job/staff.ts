@@ -12,6 +12,7 @@ import {
   type JobStatus,
   type JobStatusInput,
   type JobType,
+  type JobLocationInput,
   type ShiftType,
   type UpdateJobInput,
 } from '@jobbank/shared';
@@ -381,6 +382,7 @@ export async function staffCreateJob(
   companyId: string,
   input: CreateJobInput,
   requirements?: JobRequirementsInput,
+  location?: JobLocationInput,
 ): Promise<JobView> {
   assertPermission(ctx.actor, 'job:manage');
   if (hasRole(ctx.actor, 'BRANCH_ADMIN')) {
@@ -527,6 +529,14 @@ export async function staffCreateJob(
         languageCodes: requirements.languageCodes ?? null,
         otherRequirements: requirements.otherRequirements ?? null,
       });
+    }
+    if (location?.addressLine && location.cityCode && location.location) {
+      await tx.execute(
+        sql`INSERT INTO job_locations (id, job_id, company_location_id, address_line, city_code, location)
+            VALUES (gen_random_uuid(), ${row!.id}, NULL,
+                    ${location.addressLine}, ${location.cityCode},
+                    ST_SetSRID(ST_MakePoint(${location.location.lng}, ${location.location.lat}), 4326)::geography)`,
+      );
     }
     audit({
       action: 'job.staff_create',

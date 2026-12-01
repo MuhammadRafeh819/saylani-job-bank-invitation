@@ -511,6 +511,7 @@ export function RegisterCompanyDialog({ branches, placement = 'default' }: Props
                   required
                   error={errors.industryCode}
                   id={fieldControlId('industryCode')}
+                  hint="Choose the industry's fixed dropdown option that best matches the company."
                 >
                   <Select
                     value={form.industryCode}

@@ -17,6 +17,7 @@ export function AcceptInviteForm({ token }: { token: string }) {
   const [error, setError] = useState<unknown>(null);
   /** Set when activation ends in 2FA enrolment (Staff must enrol before use). */
   const [setupToken, setSetupToken] = useState<string | null>(null);
+  const [activatedWithoutSignIn, setActivatedWithoutSignIn] = useState(false);
 
   /** The server's message for the password field, if it reported one. */
   const passwordError = error instanceof ApiClientError ? error.issueFor('password') : undefined;
@@ -30,6 +31,16 @@ export function AcceptInviteForm({ token }: { token: string }) {
         </p>
         <TwoFactorSetup required setupToken={setupToken} />
       </div>
+    );
+  }
+
+  if (activatedWithoutSignIn) {
+    return (
+      <p role="status" className="text-fg-muted text-sm">
+        Your account is activated. This browser remains signed in to its existing account. Use a
+        separate browser profile, or sign out first, before signing in as the invited user. Staff
+        accounts will set up two-factor authentication when they sign in.
+      </p>
     );
   }
 
@@ -58,6 +69,10 @@ export function AcceptInviteForm({ token }: { token: string }) {
             setSetupToken(data.setupToken);
             return;
           }
+          if (data.kind === 'activated_without_sign_in') {
+            setActivatedWithoutSignIn(true);
+            return;
+          }
           router.replace(data.kind === 'signed_in' && data.homePath ? data.homePath : '/login');
           router.refresh();
         } catch (err) {
@@ -66,6 +81,11 @@ export function AcceptInviteForm({ token }: { token: string }) {
         }
       }}
     >
+      <p className="text-fg-muted text-sm">
+        If this browser is already signed in, accepting the invitation will keep that session
+        unchanged. Sign in to the invited account in a separate browser profile or after signing
+        out.
+      </p>
       <PasswordFields
         password={password}
         confirm={confirm}

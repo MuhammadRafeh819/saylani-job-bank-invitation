@@ -11,9 +11,10 @@ import {
 } from '@jobbank/shared';
 // eslint-disable-next-line no-restricted-imports
 import type { JobView } from '@/domains/job/repository';
+import type { JobApplicantReferralView } from '@/domains/job/applicant-referrals';
 import { apiFetch, friendlyApiError } from '@/lib/api/client';
 import { Badge, Button, Link } from '@/components/atoms';
-import { Modal } from '@/components/molecules';
+import { Modal, toast } from '@/components/molecules';
 // The job barrel re-exports server-only modules (profile.ts, staff.ts), so
 // a client component cannot import from '@/domains/job' — webpack pulls the
 // whole barrel graph and the build fails on 'server-only'. Import the
@@ -25,8 +26,14 @@ import { ArrowLeft, Pencil, Trash2, Users } from 'lucide-react';
 
 interface Props {
   job: JobView;
+  /** Resolved master-data label for the job category (not the raw code). */
+  categoryLabel?: string;
+  /** Resolved master-data label for the designation, when set. */
+  designationLabel?: string | null;
   /** Where the employer screens live: staff consoles use their own path. */
   basePath?: string;
+  referrals?: JobApplicantReferralView[];
+  cityLabels?: Record<string, string>;
 }
 
 const STATUS_BADGE: Record<
@@ -66,7 +73,14 @@ function KV({ label, value }: { label: string; value: string | number | null | u
   );
 }
 
-export function JobDetailPanel({ job, basePath = '/employer' }: Props) {
+export function JobDetailPanel({
+  job,
+  categoryLabel,
+  designationLabel,
+  basePath = '/employer',
+  referrals = [],
+  cityLabels = {},
+}: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -87,9 +101,14 @@ export function JobDetailPanel({ job, basePath = '/employer' }: Props) {
           method: 'PATCH',
           body: { status: TRANSITION_STATUS[transition] },
         });
+        toast.success(
+          `${TRANSITION_LABELS[transition] === 'Publish' ? 'Job published.' : `Job ${(TRANSITION_LABELS[transition] ?? transition).toLowerCase()}d.`}`,
+        );
         router.refresh();
       } catch (e) {
-        setError(friendlyApiError(e));
+        const message = friendlyApiError(e);
+        setError(message);
+        toast.error(message);
       }
     });
   }
@@ -123,16 +142,31 @@ export function JobDetailPanel({ job, basePath = '/employer' }: Props) {
         <header className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-fg text-2xl font-semibold">{job.title}</h1>
-            <p className="text-fg-muted mt-1 text-sm">{job.categoryCode}</p>
+            <p className="text-fg-muted mt-1 text-sm">
+              {categoryLabel ?? job.categoryCode}
+              {designationLabel ? ` · ${designationLabel}` : ''}
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Badge tone={pill.tone}>{JOB_STATUS_LABELS[job.status]}</Badge>
-            <Link href={`${basePath}/jobs/${job.id}/matches`}>
-              <Button size="sm" variant="secondary">
+            {job.status === 'DRAFT' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled
+                title="Shortlist is not available until the job is published"
+              >
                 <Users className="mr-1.5 size-4" />
                 Shortlist
               </Button>
-            </Link>
+            ) : (
+              <Link href={`${basePath}/jobs/${job.id}/matches`}>
+                <Button size="sm" variant="secondary">
+                  <Users className="mr-1.5 size-4" />
+                  Shortlist
+                </Button>
+              </Link>
+            )}
             {canEdit && (
               <Link href={`${basePath}/jobs/${job.id}/edit`}>
                 <Button size="sm" variant="secondary">
@@ -167,7 +201,25 @@ export function JobDetailPanel({ job, basePath = '/employer' }: Props) {
           {(job.salaryMin != null || job.salaryMax != null) && (
             <KV
               label="Salary (PKR/mo)"
-              value={[job.salaryMin, job.salaryMax].filter((v) => v != null).join(' – ')}
+              value={
+                job.salaryMin != null && job.salaryMax != null
+                  ? `PKR ${job.salaryMin.toLocaleString('en-PK')} – ${job.salaryMax.toLocaleString('en-PK')}`
+                  : job.salaryMin != null
+                    ? `From PKR ${job.salaryMin.toLocaleString('en-PK')}`
+                    : `Up to PKR ${job.salaryMax!.toLocaleString('en-PK')}`
+              }
+            />
+          )}
+          {job.locations[0] && (
+            <KV
+              label="Work location"
+              value={(() => {
+                const location = job.locations[0];
+                const city = cityLabels[location.cityCode] ?? location.cityCode;
+                return location.addressLine.toLowerCase().includes(city.toLowerCase())
+                  ? location.addressLine
+                  : `${location.addressLine}, ${city}`;
+              })()}
             />
           )}
         </dl>
@@ -176,6 +228,32 @@ export function JobDetailPanel({ job, basePath = '/employer' }: Props) {
       <div className="border-border bg-surface rounded-xl border p-5">
         <h2 className="text-fg mb-3 font-medium">Description</h2>
         <p className="text-fg-muted text-sm whitespace-pre-wrap">{job.description}</p>
+      </div>
+
+      <div
+        id="referred-candidates"
+        className="border-border bg-surface grid gap-3 rounded-xl border p-5"
+      >
+        <h2 className="text-fg font-medium">Referred candidates</h2>
+        {referrals.length === 0 ? (
+          <p className="text-fg-muted text-sm">No candidates have been referred to this job.</p>
+        ) : (
+          <ul className="divide-border divide-y">
+            {referrals.map((referral) => (
+              <li key={referral.id} className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-fg text-sm font-medium">
+                    {referral.applicantName ?? 'Candidate'}
+                  </p>
+                  <p className="text-fg-muted text-xs">
+                    Referred {new Date(referral.referredAt).toLocaleDateString('en-PK')}
+                  </p>
+                </div>
+                <Badge tone="success">Referred</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="border-border bg-surface grid gap-4 rounded-xl border p-5">

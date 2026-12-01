@@ -1,6 +1,6 @@
 import 'server-only';
 import { verifyPassword } from 'better-auth/crypto';
-import { INTERNAL_ROLES, ROLES, type Role } from '@jobbank/shared';
+import { INTERNAL_ROLES, ROLE_LABELS, ROLES, type Role } from '@jobbank/shared';
 import { schema } from '@jobbank/db';
 import { and, asc, count, eq, exists, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -24,7 +24,7 @@ import {
 } from '@/domains/shared/errors';
 import { paginationMeta, type ListQuery } from '@/domains/shared/pagination';
 import { likeContains } from '@/domains/shared/filters';
-import { createNotification } from '@/domains/notifications';
+import { createNotification, notifyBranchAdmins } from '@/domains/notifications';
 import { sendMail } from '@/lib/mail/mailer';
 import { twoFactorResetEmail } from '@/lib/mail/templates';
 import { enforceRateLimit } from '@/domains/shared/rate-limit';
@@ -183,7 +183,9 @@ export async function listStaff(
   const where = and(
     membership,
     status ? eq(u.status, status) : undefined,
-    query.q ? or(ilike(u.name, likeContains(query.q)), ilike(u.email, likeContains(query.q))) : undefined,
+    query.q
+      ? or(ilike(u.name, likeContains(query.q)), ilike(u.email, likeContains(query.q)))
+      : undefined,
   );
 
   const sortColumn = { name: u.name, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt }[
@@ -373,6 +375,11 @@ export async function inviteStaff(
       err,
     });
   }
+  await notifyBranchAdmins(ctx, input.branchId, {
+    title: 'New staff invitation',
+    body: `${input.name} was invited as ${ROLE_LABELS[input.role]}.`,
+    data: { section: 'staff', staffId: invited.user.id },
+  });
   return {
     user: await getStaffMember(ctx.actor, invited.user.id),
     emailSent,

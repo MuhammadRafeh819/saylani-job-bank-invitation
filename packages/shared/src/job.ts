@@ -103,22 +103,22 @@ export function allowedTransitions(status: JobStatus): JobStatusTransition[] {
 
 // JOB_TYPES / JobType / JOB_TYPE_LABELS already exported from applicant.ts
 
-export const SHIFT_TYPES = ['DAY', 'NIGHT', 'ROTATING', 'FLEXIBLE'] as const;
+export const SHIFT_TYPES = ['DAY', 'EVENING', 'NIGHT', 'ROTATING', 'FLEXIBLE'] as const;
 export type ShiftType = (typeof SHIFT_TYPES)[number];
 export const SHIFT_TYPE_LABELS: Record<ShiftType, string> = {
   DAY: 'Day shift',
+  EVENING: 'Evening',
   NIGHT: 'Night shift',
   ROTATING: 'Rotating',
   FLEXIBLE: 'Flexible',
 };
 
 /**
- * Shifts a new job posting may use (user decision 2026-11-10): rotation
- * only. SHIFT_TYPES stays the stored enum — older jobs keep their DAY /
- * NIGHT / FLEXIBLE shift — but the posting forms and the create/update
- * schemas only accept ROTATING.
+ * Shifts a new job posting may use (reverted 2026-12-01 after QA): all four
+ * shift types are selectable again — the "rotation only" restriction made
+ * every new posting default to Rotating and the forms offer no choice.
  */
-export const JOB_POSTING_SHIFT_TYPES = ['ROTATING'] as const;
+export const JOB_POSTING_SHIFT_TYPES = ['DAY', 'EVENING', 'NIGHT', 'ROTATING', 'FLEXIBLE'] as const;
 export type JobPostingShiftType = (typeof JOB_POSTING_SHIFT_TYPES)[number];
 
 // ─── Experience levels ──────────────────────────────────────────────────
@@ -191,7 +191,7 @@ const jobFieldSchema = {
   categoryCode: z.string().trim().min(1).max(50),
   description: z.string().trim().min(10).max(5000),
   jobType: z.enum(JOB_TYPES),
-  // Rotation only for new postings (see JOB_POSTING_SHIFT_TYPES).
+  // All shifts allowed for new postings (see JOB_POSTING_SHIFT_TYPES).
   shift: z.enum(JOB_POSTING_SHIFT_TYPES),
   /** Hours per shift / day — asked right after the shift (2026-11-10). */
   shiftHours: z.number().int().min(1).max(24).optional(),
@@ -271,8 +271,10 @@ export const createJobSchema = z
         message: 'Closing date must be in the future',
       });
     }
-    // Hours are asked only when the job type is rotating (2026-11-10).
-    if (v.jobType === 'ROTATING' && v.shiftHours === undefined) {
+    // Hours are asked when the shift is rotating (BA-15: Rotating is a
+    // shift, not a job type). The legacy jobType check stays for records
+    // that still store ROTATING as a type.
+    if ((v.jobType === 'ROTATING' || v.shift === 'ROTATING') && v.shiftHours === undefined) {
       ctx.addIssue({
         code: 'custom',
         path: ['shiftHours'],

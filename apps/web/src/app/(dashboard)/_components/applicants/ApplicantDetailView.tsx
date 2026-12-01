@@ -8,6 +8,7 @@ import {
   JOB_TYPE_LABELS,
   LANGUAGE_PROFICIENCY_LABELS,
   SHIFT_LABELS,
+  SHIFTS,
   SKILL_LEVEL_LABELS,
   type Gender,
   type IdentityMethod,
@@ -20,6 +21,7 @@ import {
   Pencil,
   Phone,
   Printer,
+  RefreshCw,
   Send,
   UserCheck,
   UserX,
@@ -40,13 +42,15 @@ import {
   toast,
 } from '@/components/molecules';
 import { DocumentList, Timeline } from '@/components/organisms';
-import type { ApplicantStaffView } from '@/domains/applicant';
+import type { ApplicantStaffView, PresignedDocument } from '@/domains/applicant';
 import type { StaffMatchedJob } from '@/domains/matching';
 import type { ApplicationView } from '@/domains/placement';
+import type { ApplicantJobReferralView } from '@/domains/job';
 import { ApiClientError, apiFetch, friendlyApiError } from '@/lib/api/client';
 import { formatCnic } from '@/lib/format/cnic';
 import { formatDate, formatDateTime } from '@/lib/format/date';
 import { formatPkMobileDisplay } from '@/lib/format/phone';
+import { putWithProgress } from '@/lib/upload/put-with-progress';
 import { errorMessage, toFieldErrors, type FieldErrors } from './form';
 import { DOCUMENT_STATUS_PILL, IDENTITY_PILL } from './labels';
 import { openDocument } from './open-document';
@@ -99,20 +103,23 @@ const monthLabel = (month: string | null) =>
 
 // ─── Identity check ────────────────────────────────────────────────────
 
-function IdentityCheckDialog({ applicant }: { applicant: ApplicantStaffView }) {
+export function IdentityCheckDialog({ applicant }: { applicant: ApplicantStaffView }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const alreadyVerified = applicant.identityStatus === 'VERIFIED';
-  const [outcome, setOutcome] = useState<IdentityOutcome>(
-    alreadyVerified ? 'REJECTED' : 'VERIFIED',
-  );
-  const [method, setMethod] = useState<IdentityMethod>('DOCUMENT_REVIEW');
-  const [notes, setNotes] = useState('');
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [saving, setSaving] = useState(false);
   const hasImages = ['CNIC_FRONT', 'CNIC_BACK'].every((t) =>
     applicant.documents.some((d) => d.typeCode === t),
   );
+  const [outcome, setOutcome] = useState<IdentityOutcome>(
+    alreadyVerified ? 'REJECTED' : 'VERIFIED',
+  );
+  // The default method reflects whether the CNIC images exist at the moment
+  // the dialog opens: never start on the disabled document-review option,
+  // and prefer it once both images are uploaded.
+  const [method, setMethod] = useState<IdentityMethod>(hasImages ? 'DOCUMENT_REVIEW' : 'IN_PERSON');
+  const [notes, setNotes] = useState('');
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -138,7 +145,12 @@ function IdentityCheckDialog({ applicant }: { applicant: ApplicantStaffView }) {
       title="Record identity check"
       description={`Compare the CNIC with ${applicant.personal.fullName}'s details: CNIC ${formatCnic(applicant.personal.cnic)}, born ${formatDate(applicant.personal.dateOfBirth)}.`}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        // Re-derive the default method from the current documents each time
+        // the dialog opens, so freshly uploaded CNIC images are honoured.
+        if (next) setMethod(hasImages ? 'DOCUMENT_REVIEW' : 'IN_PERSON');
+        setOpen(next);
+      }}
       trigger={
         <Button size="sm" leftIcon={<BadgeCheck />}>
           Check identity
@@ -174,7 +186,7 @@ function IdentityCheckDialog({ applicant }: { applicant: ApplicantStaffView }) {
               disabled: m === 'DOCUMENT_REVIEW' && !hasImages,
               description:
                 m === 'DOCUMENT_REVIEW' && !hasImages
-                  ? 'Both CNIC images are needed first.'
+                  ? 'Upload both CNIC images in the Documents card first, then use this method.'
                   : undefined,
             }))}
           />
@@ -648,13 +660,14 @@ function formatSalary(min: number | null, max: number | null) {
  * Audit 2026-11-11 (M-14): ported from the fork clone's uncommitted
  * matched-jobs work.
  */
-function MatchedJobsForReferralCard({
+export function MatchedJobsForReferralCard({
   applicantId,
   jobs,
 }: {
   applicantId: string;
   jobs: StaffMatchedJob[];
 }) {
+  const router = useRouter();
   const [referredIds, setReferredIds] = useState<Set<string>>(
     () => new Set(jobs.filter((j) => j.referred).map((j) => j.jobId)),
   );
@@ -687,7 +700,23 @@ function MatchedJobsForReferralCard({
   };
 
   return (
-    <Card title="Matched jobs — refer by AI ranking">
+    <Card
+      title="Matched jobs — refer by AI ranking"
+      action={
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          leftIcon={<RefreshCw />}
+          onClick={() => {
+            toast.success('Refreshing — re-reading the latest matching runs.');
+            router.refresh();
+          }}
+        >
+          Refresh matches
+        </Button>
+      }
+    >
       <p className="text-fg-muted text-sm">
         Jobs ranked by the AI matching engine for this applicant — skills, qualifications,
         experience and profile. Pick a job to refer it to them; they will see it on their Jobs page
@@ -699,11 +728,14 @@ function MatchedJobsForReferralCard({
         </p>
       )}
       {jobs.length === 0 ? (
-        <p className="text-fg-muted text-sm">
-          No AI-matched jobs yet. Matches appear after the matching engine runs for a job — when a
-          job is published or its matches are refreshed. If the list stays empty, the matching
-          worker may not be running.
-        </p>
+        <div className="grid gap-2">
+          <p className="text-fg-muted text-sm">
+            No AI-matched jobs yet. Matches are computed by the matching engine, one run per job — a
+            job is re-matched when it is published or when its matches are refreshed from the
+            job&apos;s detail page. A new applicant only appears once a fresh run includes them, and
+            the matching worker must be running to process it. Refresh re-reads the latest runs.
+          </p>
+        </div>
       ) : (
         <ul className="grid gap-3">
           {jobs.map((job, index) => {
@@ -772,7 +804,7 @@ const APPLICATION_STATUS_LABELS: Record<
   INTERVIEW_CANCELLED: { label: 'Interview cancelled', tone: 'neutral' },
   INTERVIEW_PASSED: { label: 'Interview passed', tone: 'success' },
   INTERVIEW_FAILED: { label: 'Interview failed', tone: 'danger' },
-  FORWARDED: { label: 'Referred', tone: 'success' },
+  FORWARDED: { label: 'Forwarded', tone: 'success' },
   EMPLOYER_INTERVIEW_SCHEDULED: { label: 'Employer interview', tone: 'warning' },
   EMPLOYER_INTERVIEW_POSTPONED: { label: 'Employer interview postponed', tone: 'warning' },
   EMPLOYER_INTERVIEW_CANCELLED: { label: 'Employer interview cancelled', tone: 'neutral' },
@@ -914,6 +946,94 @@ function ApplicationsCard({
 
 // ─── Page body ─────────────────────────────────────────────────────────
 
+export function StaffDocumentUpload({ applicant }: { applicant: ApplicantStaffView }) {
+  const router = useRouter();
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const upload = async (typeCode: 'CNIC_FRONT' | 'CNIC_BACK', file: File) => {
+    setError(null);
+    setUploading(typeCode);
+    try {
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        throw new Error('Choose a JPG or PNG image.');
+      }
+      const { data: presigned } = await apiFetch<PresignedDocument>(
+        `/api/v1/applicants/${applicant.id}/documents`,
+        {
+          method: 'POST',
+          body: {
+            typeCode,
+            fileName: file.name,
+            contentType: file.type,
+            sizeBytes: file.size,
+          },
+        },
+      );
+      await putWithProgress({
+        url: presigned.upload.url,
+        file,
+        headers: presigned.upload.headers,
+      });
+      await apiFetch(
+        `/api/v1/applicants/${applicant.id}/documents/${presigned.documentId}/confirm`,
+        { method: 'POST' },
+      );
+      toast.success(typeCode === 'CNIC_FRONT' ? 'CNIC front uploaded' : 'CNIC back uploaded');
+      router.refresh();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : friendlyApiError(err);
+      setError(message);
+      toast.error(message);
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const present = (typeCode: string) =>
+    applicant.documents.some((document) => document.typeCode === typeCode);
+
+  return (
+    <div className="border-border grid gap-3 border-t pt-4">
+      <p className="text-fg text-sm font-medium">CNIC images</p>
+      {error && (
+        <p role="alert" className="text-danger text-sm">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(['CNIC_FRONT', 'CNIC_BACK'] as const).map((typeCode) => (
+          <label
+            key={typeCode}
+            className="border-border text-fg hover:bg-surface-muted inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium"
+          >
+            <input
+              type="file"
+              accept="image/jpeg,image/png"
+              className="sr-only"
+              disabled={uploading !== null}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void upload(typeCode, file);
+                event.target.value = '';
+              }}
+            />
+            {uploading === typeCode
+              ? 'Uploading…'
+              : present(typeCode)
+                ? typeCode === 'CNIC_FRONT'
+                  ? 'Replace CNIC front'
+                  : 'Replace CNIC back'
+                : typeCode === 'CNIC_FRONT'
+                  ? 'Upload CNIC front'
+                  : 'Upload CNIC back'}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ApplicantDetailView({
   applicant,
   labels,
@@ -921,6 +1041,7 @@ export function ApplicantDetailView({
   openJobs,
   existingApplications,
   matchedJobs,
+  referrals,
   canReferMatchedJobs,
   listPath,
 }: {
@@ -930,6 +1051,7 @@ export function ApplicantDetailView({
   openJobs?: SelectOption[];
   existingApplications?: ApplicationView[];
   matchedJobs?: StaffMatchedJob[];
+  referrals?: ApplicantJobReferralView[];
   canReferMatchedJobs?: boolean;
   listPath: string;
 }) {
@@ -1006,7 +1128,7 @@ export function ApplicantDetailView({
                   },
                   { label: 'Gender', value: GENDER_LABELS[p.gender] },
                   { label: 'Mobile', value: p.phone ? formatPkMobileDisplay(p.phone) : null },
-                  { label: 'Email', value: p.email },
+                  { label: 'Email', value: <span className="break-all">{p.email}</span> },
                 ]}
               />
             </div>
@@ -1040,6 +1162,7 @@ export function ApplicantDetailView({
         </Card>
 
         <Card title="Documents">
+          {applicant.can.manage && <StaffDocumentUpload applicant={applicant} />}
           <DocumentList
             label="Applicant documents"
             items={applicant.documents.map((d) => ({
@@ -1147,7 +1270,21 @@ export function ApplicantDetailView({
                 },
                 {
                   label: 'Job types',
-                  value: pref.jobTypes.map((t) => JOB_TYPE_LABELS[t]).join(', ') || 'Any',
+                  value:
+                    pref.jobTypes
+                      .filter((type) => type !== 'ROTATING')
+                      .map((type) => JOB_TYPE_LABELS[type])
+                      .join(', ') || 'Any',
+                },
+                {
+                  label: 'Shift hours',
+                  value:
+                    SHIFTS.flatMap((shift) => {
+                      const hours = pref.shiftHours?.[shift];
+                      return hours
+                        ? [`${SHIFT_LABELS[shift]}: ${hours.startTime} to ${hours.endTime}`]
+                        : [];
+                    }).join('; ') || 'Not specified',
                 },
               ]}
             />
@@ -1226,6 +1363,30 @@ export function ApplicantDetailView({
           canReviewApplications={!!applicant.can.shortlist}
           referPassedOnly={!!applicant.can.referPassedOnly}
         />
+      )}
+
+      {referrals && (
+        <Card title="Referred jobs">
+          {referrals.length === 0 ? (
+            <p className="text-fg-muted text-sm">No jobs referred to this applicant yet.</p>
+          ) : (
+            <ul className="grid gap-3">
+              {referrals.map((referral) => (
+                <li
+                  key={referral.id}
+                  className="border-border grid gap-1 rounded-lg border p-3 text-sm"
+                >
+                  <p className="text-fg font-medium">{referral.jobTitle}</p>
+                  <p className="text-fg-muted">
+                    {referral.companyName} · referred {formatDate(referral.referredAt)}
+                    {referral.referredByName ? ` by ${referral.referredByName}` : ''}
+                  </p>
+                  {referral.note && <p className="text-fg-muted">“{referral.note}”</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       )}
 
       {canReferMatchedJobs && (

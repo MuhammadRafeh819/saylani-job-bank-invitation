@@ -131,6 +131,23 @@ const SESSION_COOKIE_NAMES = ['jb.session_token', '__Secure-jb.session_token'];
 function assertSameOrigin(request: Request, url: URL, log: Logger): void {
   if (!UNSAFE_METHODS.has(request.method)) return;
   const allowed = new Set([url.origin]);
+  const host = request.headers.get('host');
+  if (host) {
+    try {
+      const hostUrl = new URL(`${url.protocol}//${host}`);
+      if (
+        !hostUrl.username &&
+        !hostUrl.password &&
+        hostUrl.pathname === '/' &&
+        !hostUrl.search &&
+        !hostUrl.hash
+      ) {
+        allowed.add(hostUrl.origin);
+      }
+    } catch {
+      // An invalid Host header cannot add an allowed origin.
+    }
+  }
   try {
     allowed.add(new URL(env.NEXT_PUBLIC_APP_URL).origin);
   } catch {

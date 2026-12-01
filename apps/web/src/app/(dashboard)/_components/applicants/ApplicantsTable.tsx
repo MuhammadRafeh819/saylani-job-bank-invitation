@@ -301,7 +301,9 @@ export function ApplicantsTable({ rows, meta, sort, branches, skills, cities, ar
             sortable: true,
             cell: (r) => (
               <div className="grid min-w-0">
-                <span className="truncate font-medium">{r.fullName}</span>
+                <span className="font-medium break-words" title={r.fullName}>
+                  {r.fullName}
+                </span>
                 <span className="text-fg-subtle numeric truncate text-xs">
                   {r.cnicMasked}
                   {r.phoneMasked ? ` · ${r.phoneMasked}` : ''}

@@ -210,7 +210,7 @@ export function MasterDataItemDialog({ type, item, parents, trigger, open, onOpe
         <FormField
           label="Code"
           required
-          hint={editing ? 'Permanent.' : 'Capital letters, digits and underscores.'}
+          hint={editing ? 'Permanent.' : 'Letters, digits, hyphens and underscores.'}
           error={errors.code}
         >
           <Input

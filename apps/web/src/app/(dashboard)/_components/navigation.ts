@@ -9,8 +9,10 @@ import {
   Briefcase,
   Gauge,
   ListTree,
+  Phone,
   SlidersHorizontal,
   TrendingUp,
+  Send,
   UserRound,
   Users,
   type LucideIcon,
@@ -69,6 +71,7 @@ export function navigationFor(
             overview,
             { href: '/branch-admin/companies', label: 'Companies', icon: Building2 },
             { href: '/branch-admin/applicants', label: 'Applicants', icon: Contact },
+            { href: '/branch-admin/calls', label: 'Calls', icon: Phone },
             { href: '/branch-admin/applications', label: 'Applications to review', icon: FileText },
             { href: '/branch-admin/jobs', label: 'Jobs', icon: Briefcase },
             { href: '/branch-admin/staff', label: 'Staff', icon: Users },
@@ -94,6 +97,7 @@ export function navigationFor(
             { href: '/staff/applicants', label: 'Applicants', icon: Contact },
             { href: '/staff/applications', label: 'Applications to review', icon: FileText },
             { href: '/staff/jobs', label: 'Jobs', icon: Briefcase },
+            { href: '/staff/referrals', label: 'Referrals', icon: Send },
           ],
         },
       ];
@@ -138,8 +142,9 @@ export function navigationFor(
             ...(opts.hideEmployerJobs
               ? []
               : [{ href: '/employer/jobs', label: 'Jobs', icon: Briefcase }]),
-            // Referrals entry removed 2026-11-12 (Act of employer removed):
-            // employers no longer see or decide referred candidates.
+            // Employer referrals were removed end-to-end (2026-11-12): no nav
+            // entry, no referral review page. E-R1 is resolved by removing the
+            // orphaned UI, not by re-enabling a retired workflow.
           ],
         },
       ];

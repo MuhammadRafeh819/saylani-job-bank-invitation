@@ -51,7 +51,7 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
           <BrandMark />
         </NextLink>
 
-        <nav className="hidden items-center gap-2 md:flex" aria-label="Main navigation">
+        <nav className="hidden items-center gap-2 lg:flex" aria-label="Main navigation">
           {NAV_LINKS.map((link) => {
             const isActive = pathname === link.href;
             return (
@@ -59,7 +59,7 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  'rounded-full px-2.5 py-1 text-[16px] leading-[22px] transition-colors',
+                  'rounded-full px-2.5 py-1 text-[16px] leading-[22px] whitespace-nowrap transition-colors',
                   isActive
                     ? 'font-medium text-black'
                     : 'font-normal text-black/60 hover:text-black',
@@ -71,11 +71,11 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
           })}
         </nav>
 
-        <div className="hidden items-center gap-2 sm:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           {signedIn ? (
             <NextLink
               href={dashboardHref}
-              className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#8CC641] px-4 text-[16px] font-medium text-white transition-colors hover:bg-[#7CB337]"
+              className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#8CC641] px-4 text-[16px] font-medium whitespace-nowrap text-white transition-colors hover:bg-[#7CB337]"
             >
               Go to Dashboard
             </NextLink>
@@ -83,19 +83,19 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
             <>
               <NextLink
                 href="/login"
-                className="inline-flex h-[38px] items-center justify-center rounded-full border border-black/10 px-4 text-[16px] font-medium text-black/70 transition-colors hover:bg-black/5 hover:text-black active:scale-95"
+                className="inline-flex h-[38px] items-center justify-center rounded-full border border-black/10 px-4 text-[16px] font-medium whitespace-nowrap text-black/70 transition-colors hover:bg-black/5 hover:text-black active:scale-95"
               >
                 Log In
               </NextLink>
               <NextLink
                 href="/jobs"
-                className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#8CC641] px-4 text-[16px] font-medium text-white transition-all hover:bg-[#7CB337] active:scale-95"
+                className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#8CC641] px-4 text-[16px] font-medium whitespace-nowrap text-white transition-all hover:bg-[#7CB337] active:scale-95"
               >
                 Find a Job
               </NextLink>
               <NextLink
                 href="/contact"
-                className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#F9F9F9] px-4 text-[16px] font-medium text-black/60 transition-colors hover:text-black active:scale-95"
+                className="inline-flex h-[38px] items-center justify-center rounded-full bg-[#F9F9F9] px-4 text-[16px] font-medium whitespace-nowrap text-black/60 transition-colors hover:text-black active:scale-95"
               >
                 Hire talent
               </NextLink>
@@ -106,7 +106,7 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
         <button
           type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="inline-flex size-10 items-center justify-center rounded-lg p-2 text-black hover:bg-black/5 md:hidden"
+          className="inline-flex size-10 items-center justify-center rounded-lg p-2 text-black hover:bg-black/5 lg:hidden"
           aria-label="Toggle navigation menu"
         >
           {mobileMenuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
@@ -114,7 +114,7 @@ export function Navbar({ signedIn = false, dashboardHref = '/login', className }
       </div>
 
       {mobileMenuOpen && (
-        <div className="mx-auto mt-2 max-w-[1320px] rounded-[24px] bg-white px-4 pt-2 pb-4 shadow-xl md:hidden">
+        <div className="mx-auto mt-2 max-w-[1320px] rounded-[24px] bg-white px-4 pt-2 pb-4 shadow-xl lg:hidden">
           <nav className="flex flex-col gap-1">
             {NAV_LINKS.map((link) => {
               const isActive = pathname === link.href;

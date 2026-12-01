@@ -10,6 +10,7 @@ import {
   LANGUAGE_PROFICIENCIES,
   SHIFTS,
   SKILL_LEVELS,
+  shiftHoursSchema,
 } from '@jobbank/shared';
 import { z } from 'zod';
 
@@ -61,6 +62,7 @@ export const applicantDocumentViewSchema = z.object({
 
 export const applicantProfileSchema = z.object({
   id: z.string(),
+  registrationReference: z.string(),
   status: z.enum(APPLICANT_STATUSES),
   identityStatus: z.enum(IDENTITY_STATUSES),
   identityNote: z.string().nullable(),
@@ -143,6 +145,7 @@ export const applicantProfileSchema = z.object({
       minSalaryPkr: z.number().nullable(),
       shifts: z.array(z.enum(SHIFTS)),
       jobTypes: z.array(z.enum(JOB_TYPES)),
+      shiftHours: shiftHoursSchema.optional(),
       availableFrom: z.string().nullable(),
     })
     .nullable(),

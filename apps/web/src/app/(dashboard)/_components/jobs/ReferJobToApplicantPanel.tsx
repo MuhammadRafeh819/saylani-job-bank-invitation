@@ -25,6 +25,7 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [referrals, setReferrals] = useState<JobApplicantReferralView[]>(initialReferrals);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -34,6 +35,7 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
       return;
     }
     setAlert(null);
+    setSuccess(null);
     setLoading(true);
     try {
       const { data } = await apiFetch<JobApplicantReferralView>(
@@ -48,7 +50,9 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
       );
       setApplicantId('');
       setNote('');
-      toast.success(`Job referred to ${data.applicantName ?? 'applicant'}.`);
+      const message = `Job referred to ${data.applicantName ?? 'applicant'}.`;
+      setSuccess(message);
+      toast.success(message);
     } catch (error) {
       setAlert(friendlyApiError(error));
     } finally {
@@ -82,6 +86,14 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
               {alert}
             </p>
           )}
+          {success && (
+            <p
+              role="status"
+              className="bg-success-soft text-success-soft-fg rounded-lg px-4 py-3 text-sm"
+            >
+              {success}
+            </p>
+          )}
           <FormField
             label="Applicant"
             required
@@ -98,7 +110,7 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
             <Textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="e.g. This matches your driving experience — apply before Friday."
+              placeholder="Add a neutral note, for example: This role matches your profile. Please apply before Friday."
               rows={2}
               maxLength={500}
             />

@@ -54,14 +54,18 @@ export const MASTER_DATA_PARENT: Partial<
   AREA: { type: 'CITY', required: true },
 };
 
-export const MASTER_DATA_CODE_PATTERN = /^[A-Z0-9]+(_[A-Z0-9]+)*$/;
+// Hyphens are allowed (e.g. GULSHAN-E-IQBAL); the schema uppercases input.
+export const MASTER_DATA_CODE_PATTERN = /^[A-Z0-9]+([_-][A-Z0-9]+)*$/;
 
 export const masterDataCodeSchema = z
   .string()
   .trim()
   .toUpperCase()
   .max(48)
-  .regex(MASTER_DATA_CODE_PATTERN, 'Use capital letters, digits and underscores, e.g. CNIC_FRONT');
+  .regex(
+    MASTER_DATA_CODE_PATTERN,
+    'Use letters, digits, hyphens or underscores with no spaces — e.g. GULSHAN-E-IQBAL',
+  );
 
 /** "Mobile phone repair" → "MOBILE_PHONE_REPAIR" (a suggestion; the admin can edit it). */
 export function suggestMasterDataCode(label: string): string {

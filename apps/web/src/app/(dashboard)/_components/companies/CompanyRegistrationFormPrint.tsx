@@ -59,6 +59,15 @@ export function CompanyRegistrationFormPrint({
       onReady?.();
     }
   }, [qrSettled, logoSettled, onReady]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      if (!notifiedRef.current) {
+        notifiedRef.current = true;
+        onReady?.();
+      }
+    }, 1500);
+    return () => window.clearTimeout(timeout);
+  }, [onReady]);
   return (
     <div className="registration-form-print-root">
       <article className="registration-form-print-sheet grid gap-3 text-gray-950">

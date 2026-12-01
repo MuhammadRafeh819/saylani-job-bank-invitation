@@ -18,7 +18,7 @@ const STATUS_BADGE: Record<
   SUSPENDED: { label: 'Suspended', tone: 'danger' },
   UNDER_VERIFICATION: { label: 'Under review', tone: 'info' },
   SUBMITTED: { label: 'Submitted', tone: 'info' },
-  RESUBMITTED: { label: 'Resubmitted', tone: 'info' },
+  RESUBMITTED: { label: 'Under review', tone: 'info' },
   INFO_REQUESTED: { label: 'Info needed', tone: 'warning' },
   REJECTED: { label: 'Rejected', tone: 'danger' },
   DRAFT: { label: 'Draft', tone: 'neutral' },
@@ -31,7 +31,7 @@ const FILTER_STATUSES = [
   { value: 'SUBMITTED', label: 'Submitted' },
   { value: 'UNDER_VERIFICATION', label: 'Under Review' },
   { value: 'INFO_REQUESTED', label: 'Info needed' },
-  { value: 'RESUBMITTED', label: 'Resubmitted — ready for review' },
+  { value: 'RESUBMITTED', label: 'Under review' },
   { value: 'SUSPENDED', label: 'Suspended' },
   { value: 'REJECTED', label: 'Rejected' },
 ] as const;
@@ -85,16 +85,14 @@ export default async function BranchAdminCompaniesPage({
           <p className="text-fg-muted mt-1 text-sm">
             {allCompanies.pagination.total} in your branch
           </p>
+          <p className="text-fg-muted mt-1 text-sm">
+            Only Verifiers can register companies. Branch Admins can review and manage companies
+            assigned to their branch.
+          </p>
         </div>
         {/*
-          F9/N16 (2026-11-08): the legacy "Add company" page is gone. Branch
-          Admins register companies from the sidebar "Register Company" dialog
-          (RegisterCompanyDialog → POST /api/v1/companies/onboard), the same
-          field-visit flow Super Admins and Verifiers use: outreach record,
-          then a plain confirmation — printing and marking the form verified
-          & signed happen on the company detail page (2026-11-14). The old
-          page rendered StaffRegisterCompanyForm, which created a bare DRAFT
-          with no outreach record and no path to VERIFIED.
+          Company registration is Verifier-only. The sidebar entry is hidden
+          for Branch Admins; they can review and manage their branch's records.
         */}
       </header>
 

@@ -6,6 +6,7 @@ import {
   JOB_TYPE_LABELS,
   LANGUAGE_PROFICIENCY_LABELS,
   SHIFT_LABELS,
+  SHIFTS,
   SKILL_LEVEL_LABELS,
 } from '@jobbank/shared';
 import {
@@ -640,17 +641,42 @@ export function ApplicantProfileView({
             <div>
               <p className="text-fg-muted text-xs font-medium">Job Types</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
-                {profile.preferences?.jobTypes && profile.preferences.jobTypes.length > 0 ? (
-                  profile.preferences.jobTypes.map((t) => (
-                    <span
-                      key={t}
-                      className="bg-surface-muted text-fg border-border rounded-md border px-2 py-0.5 text-xs font-medium"
-                    >
-                      {JOB_TYPE_LABELS[t] ?? t}
-                    </span>
-                  ))
+                {profile.preferences?.jobTypes.some((t) => t !== 'ROTATING') ? (
+                  profile.preferences.jobTypes
+                    .filter((t) => t !== 'ROTATING')
+                    .map((t) => (
+                      <span
+                        key={t}
+                        className="bg-surface-muted text-fg border-border rounded-md border px-2 py-0.5 text-xs font-medium"
+                      >
+                        {JOB_TYPE_LABELS[t] ?? t}
+                      </span>
+                    ))
                 ) : (
                   <span className="text-fg-muted text-sm italic">Any job type</span>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="text-fg-muted text-xs font-medium">Shift hours</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {profile.preferences?.shiftHours &&
+                SHIFTS.some((shift) => profile.preferences?.shiftHours?.[shift]) ? (
+                  SHIFTS.flatMap((shift) => {
+                    const hours = profile.preferences?.shiftHours?.[shift];
+                    return hours
+                      ? [
+                          <span
+                            key={shift}
+                            className="bg-surface-muted text-fg border-border rounded-md border px-2 py-0.5 text-xs font-medium"
+                          >
+                            {SHIFT_LABELS[shift]}: {hours.startTime} to {hours.endTime}
+                          </span>,
+                        ]
+                      : [];
+                  })
+                ) : (
+                  <span className="text-fg-muted text-sm italic">Not specified</span>
                 )}
               </div>
             </div>

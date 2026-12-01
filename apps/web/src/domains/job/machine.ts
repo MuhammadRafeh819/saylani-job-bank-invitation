@@ -55,6 +55,30 @@ export const jobMachine = defineMachine<JobStatus, string, Record<never, never>,
 // rules.ts breaks the build via 'server-only'.
 export type JobStatusTransition = 'publish' | 'pause' | 'resume' | 'close' | 'reopen';
 
+export interface PublishReadinessIssue {
+  path: 'location' | 'closesAt';
+  message: string;
+}
+
+/** Pure publish guards shared by the status service and unit tests. */
+export function publishReadinessIssues(input: {
+  hasLocation: boolean;
+  closesAt: Date | null;
+  now?: Date;
+}): PublishReadinessIssue[] {
+  const issues: PublishReadinessIssue[] = [];
+  if (input.closesAt && input.closesAt.getTime() <= (input.now ?? new Date()).getTime()) {
+    issues.push({
+      path: 'closesAt',
+      message: 'Closing date has passed; set a future date before publishing',
+    });
+  }
+  if (!input.hasLocation) {
+    issues.push({ path: 'location', message: 'Add a work location before publishing' });
+  }
+  return issues;
+}
+
 export function allowedTransitions(status: JobStatus): JobStatusTransition[] {
   switch (status) {
     case 'DRAFT':

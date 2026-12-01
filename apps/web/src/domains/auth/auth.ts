@@ -20,12 +20,49 @@ export const placeholderEmailFor = (e164: string) =>
 export const isPlaceholderEmail = (email: string) =>
   email.endsWith(`@${schema.PLACEHOLDER_EMAIL_DOMAIN}`);
 
+function privateLanOrigin(request?: Request): string | undefined {
+  const host = request?.headers.get('host');
+  if (!request || !host) return undefined;
+
+  try {
+    const requestUrl = new URL(request.url);
+    const hostUrl = new URL(`${requestUrl.protocol}//${host}`);
+    const octets = hostUrl.hostname.split('.').map(Number);
+    const [first, second] = octets;
+    if (
+      !['http:', 'https:'].includes(requestUrl.protocol) ||
+      hostUrl.username ||
+      hostUrl.password ||
+      hostUrl.pathname !== '/' ||
+      hostUrl.search ||
+      hostUrl.hash ||
+      octets.length !== 4 ||
+      first === undefined ||
+      second === undefined ||
+      octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)
+    ) {
+      return undefined;
+    }
+
+    const isPrivate =
+      first === 10 ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168);
+    return isPrivate ? hostUrl.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function createAuth() {
   return betterAuth({
     appName: 'Saylani Job Bank',
     baseURL: env.NEXT_PUBLIC_APP_URL,
     secret: getAuthSecret(),
-    trustedOrigins: [env.NEXT_PUBLIC_APP_URL],
+    trustedOrigins:
+      env.NODE_ENV === 'production'
+        ? [env.NEXT_PUBLIC_APP_URL]
+        : (request) => [env.NEXT_PUBLIC_APP_URL, privateLanOrigin(request)],
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: {

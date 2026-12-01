@@ -24,7 +24,7 @@ export async function ApplicationsToReviewPage({
       </header>
       {applications.length === 0 ? (
         <div className="border-border bg-surface rounded-xl border p-8 text-center">
-          <p className="text-fg-muted text-sm">There are no new applications to review.</p>
+          <p className="text-fg-muted text-sm">There are no applications to review.</p>
         </div>
       ) : (
         <ul className="grid gap-3">

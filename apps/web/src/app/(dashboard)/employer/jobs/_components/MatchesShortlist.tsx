@@ -18,6 +18,8 @@ export interface ReasonOption {
 
 interface Props {
   jobId: string;
+  /** Recalculate is only allowed for OPEN jobs — show that instead of a confusing error. */
+  jobStatus: string;
   matches: MatchesPage;
   page: number;
   pageSize: number;
@@ -59,7 +61,7 @@ const TERMINAL: MatchReviewStatus[] = ['HIRED', 'REJECTED'];
 type MatchRow = JobMatchView & { rank: number };
 type PendingDecision = { applicantId: string; name: string } | null;
 
-export function MatchesShortlist({ jobId, matches, page, pageSize, reasons }: Props) {
+export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, reasons }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -90,13 +92,18 @@ export function MatchesShortlist({ jobId, matches, page, pageSize, reasons }: Pr
       try {
         await apiFetch(`/api/v1/jobs/${jobId}/matches/refresh`, { method: 'POST' });
         toast.success('Recalculation queued — updated scores will appear in a few seconds.');
-        // The Python worker usually finishes in well under a second (LISTEN wakeup).
+        // The Python worker usually finishes in well under a second (LISTEN
+        // wakeup). Refresh twice: right after the worker's typical runtime
+        // and again in case it is busy with a backlog.
         setTimeout(() => router.refresh(), 2_500);
+        setTimeout(() => router.refresh(), 7_000);
       } catch (e) {
         toast.error(friendlyApiError(e));
       }
     });
   }
+
+  const canRefresh = jobStatus === 'OPEN';
 
   async function decide(
     applicantId: string,
@@ -143,7 +150,13 @@ export function MatchesShortlist({ jobId, matches, page, pageSize, reasons }: Pr
   }
 
   const refreshButton = (
-    <Button size="sm" onClick={handleRefresh} disabled={refreshing} loading={refreshing}>
+    <Button
+      size="sm"
+      onClick={handleRefresh}
+      disabled={refreshing || !canRefresh}
+      loading={refreshing}
+      title={canRefresh ? undefined : 'Only open jobs can be re-matched — publish this job first.'}
+    >
       <RefreshCw className="mr-1.5 size-4" />
       Recalculate
     </Button>
@@ -157,7 +170,11 @@ export function MatchesShortlist({ jobId, matches, page, pageSize, reasons }: Pr
         <EmptyState
           icon={Users}
           title="Matching hasn't run for this job yet"
-          description="The engine shortlists eligible applicants by skills, experience, distance and preferences. Run it now — it usually finishes in under a second."
+          description={
+            canRefresh
+              ? 'The engine shortlists eligible applicants by skills, experience, distance and preferences. Run it now — it usually finishes in under a second.'
+              : 'Matching runs when the job is published. Publish this job to generate the shortlist.'
+          }
           action={refreshButton}
         />
       </div>
@@ -184,7 +201,13 @@ export function MatchesShortlist({ jobId, matches, page, pageSize, reasons }: Pr
           <span className="numeric">{run.candidateCount ?? '—'}</span> candidates
         </span>
         {run.completedAt && (
-          <span className="text-fg-subtle">Calculated {formatDate(run.completedAt)}</span>
+          <>
+            <span className="text-fg-subtle">Calculated {formatDate(run.completedAt)}</span>
+            <span className="text-fg-subtle ml-2">
+              · The matching worker must be running for a fresh run — locally:{' '}
+              <span className="font-mono text-[10px]">pnpm matching:dev</span>
+            </span>
+          </>
         )}
         <Badge variant="outline" size="sm" className="text-fg-subtle">
           scoring {run.scoringVersion}

@@ -2,6 +2,7 @@ import 'server-only';
 import { schema } from '@jobbank/db';
 import { and, count, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { NotFoundError } from '@/domains/shared/errors';
+import type { RequestContext } from '@/domains/shared/audit';
 import type { Actor } from '@/domains/shared/scope';
 import { db, type DbExecutor } from '@/lib/db';
 
@@ -60,6 +61,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
   'COMPANY_VERIFIED',
   'COMPANY_REJECTED',
   'COMPANY_INFO_REQUESTED',
+  'BRANCH_ACTIVITY',
   // Audit 2026-11-11 (M-28): the user whose authenticator an admin removed.
   'TWO_FACTOR_RESET',
 ] as const;
@@ -112,6 +114,40 @@ export async function createNotifications(
       data: input.data ?? {},
     })),
   );
+}
+
+/** Best-effort activity notification to active Branch Admins for one branch. */
+export async function notifyBranchAdmins(
+  ctx: RequestContext,
+  branchId: string | null,
+  input: { title: string; body: string; data: Record<string, unknown> },
+): Promise<void> {
+  if (!branchId) return;
+  const assignments = schema.userRoles;
+  const users = schema.users;
+  try {
+    const recipients = await db
+      .select({ userId: assignments.userId })
+      .from(assignments)
+      .innerJoin(users, eq(users.id, assignments.userId))
+      .where(
+        and(
+          eq(assignments.branchId, branchId),
+          eq(assignments.roleCode, 'BRANCH_ADMIN'),
+          eq(users.status, 'ACTIVE'),
+        ),
+      );
+    await createNotifications(
+      db,
+      [...new Set(recipients.map((recipient) => recipient.userId))].map((userId) => ({
+        userId,
+        type: 'BRANCH_ACTIVITY',
+        ...input,
+      })),
+    );
+  } catch (err) {
+    ctx.log.error('branch activity notification failed', { branchId, err });
+  }
 }
 
 /** Fan-out to every employer user of a company (offer responses, …). */

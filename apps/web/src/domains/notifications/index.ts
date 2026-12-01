@@ -5,6 +5,7 @@ export {
   listMyNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  notifyBranchAdmins,
   notifyCompanyEmployers,
   type CreateNotificationInput,
   type NotificationType,

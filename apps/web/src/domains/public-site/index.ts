@@ -112,8 +112,9 @@ export async function listPublicJobs(): Promise<PublicJob[]> {
     categoryCode: row.categoryCode,
     categoryLabel: categoryLabels.get(row.categoryCode) ?? row.categoryCode,
     description: row.description,
-    jobType: row.jobType,
-    jobTypeLabel: row.jobType.replaceAll('_', ' ').toLowerCase(),
+    // A legacy row with a null job type must not crash the whole page (QA 1.1).
+    jobType: row.jobType ?? 'FULL_TIME',
+    jobTypeLabel: (row.jobType ?? 'FULL_TIME').replaceAll('_', ' ').toLowerCase(),
     salaryMin: row.salaryMin,
     salaryMax: row.salaryMax,
     status: row.status as PublicJob['status'],

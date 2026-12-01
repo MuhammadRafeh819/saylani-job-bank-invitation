@@ -289,8 +289,10 @@ export async function presignStaffApplicantPhoto(
   input: PresignDocumentInput,
 ): Promise<PresignedDocument> {
   const row = await loadStaffApplicantForPhoto(ctx, applicantId);
-  if (input.typeCode !== 'PHOTO') {
-    throw new ForbiddenError('Only the passport-size photo can be uploaded here.');
+  if (!['PHOTO', 'CNIC_FRONT', 'CNIC_BACK'].includes(input.typeCode)) {
+    throw new ForbiddenError(
+      'Only passport photo or CNIC front/back documents can be uploaded here.',
+    );
   }
   return presignDocumentUpload({
     ctx,
@@ -298,7 +300,9 @@ export async function presignStaffApplicantPhoto(
     row,
     input,
     entity: 'applicant',
-    types: (await listApplicantDocumentTypes()).filter((t) => t.code === 'PHOTO'),
+    types: (await listApplicantDocumentTypes()).filter((t) =>
+      ['PHOTO', 'CNIC_FRONT', 'CNIC_BACK'].includes(t.code),
+    ),
     rateLimitName: 'applicant-upload',
     branchError: 'Set your home location and branch before uploading documents',
     uploadUrl: (documentId) => `/api/v1/applicants/${applicantId}/documents/${documentId}/upload`,
@@ -315,8 +319,10 @@ export async function uploadStaffApplicantPhoto(
 ): Promise<ReceivedUpload> {
   const row = await loadStaffApplicantForPhoto(ctx, applicantId);
   const doc = await ownDocument(db, row, documentId);
-  if (doc.typeCode !== 'PHOTO') {
-    throw new ForbiddenError('Only the passport-size photo can be uploaded here.');
+  if (!['PHOTO', 'CNIC_FRONT', 'CNIC_BACK'].includes(doc.typeCode)) {
+    throw new ForbiddenError(
+      'Only passport photo or CNIC front/back documents can be uploaded here.',
+    );
   }
   return receiveDocumentUpload({ doc, contentType, body });
 }
@@ -329,8 +335,10 @@ export async function confirmStaffApplicantPhoto(
 ): Promise<ApplicantProfile> {
   const row = await loadStaffApplicantForPhoto(ctx, applicantId);
   const doc = await ownDocument(db, row, documentId);
-  if (doc.typeCode !== 'PHOTO') {
-    throw new ForbiddenError('Only the passport-size photo can be confirmed here.');
+  if (!['PHOTO', 'CNIC_FRONT', 'CNIC_BACK'].includes(doc.typeCode)) {
+    throw new ForbiddenError(
+      'Only passport photo or CNIC front/back documents can be confirmed here.',
+    );
   }
   if (doc.status !== 'PENDING_UPLOAD') return buildProfile(db, row);
   const type = (await applicantDocumentTypes()).find((t) => t.code === doc.typeCode);

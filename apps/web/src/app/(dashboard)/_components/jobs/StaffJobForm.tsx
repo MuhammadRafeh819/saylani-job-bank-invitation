@@ -32,6 +32,7 @@ export type EditableJob = Pick<
   | 'vacancies'
   | 'salaryMin'
   | 'salaryMax'
+  | 'locations'
 >;
 
 type Props = {
@@ -55,6 +56,8 @@ type FormValues = {
   vacancies: string;
   salaryMin: string;
   salaryMax: string;
+  locationAddress: string;
+  locationCity: string;
 };
 
 const EMPTY: FormValues = {
@@ -62,12 +65,15 @@ const EMPTY: FormValues = {
   categoryCode: '',
   description: '',
   jobType: 'FULL_TIME',
-  shift: JOB_POSTING_SHIFT_TYPES[0],
+  // Rotation stays the default, but all four shifts are selectable (reverted 2026-12-01).
+  shift: 'ROTATING',
   shiftHours: '',
   genderPreference: 'ANY',
   vacancies: '1',
   salaryMin: '',
   salaryMax: '',
+  locationAddress: '',
+  locationCity: '',
 };
 
 export function StaffJobForm({
@@ -97,6 +103,8 @@ export function StaffJobForm({
           vacancies: String(job.vacancies),
           salaryMin: job.salaryMin == null ? '' : String(job.salaryMin),
           salaryMax: job.salaryMax == null ? '' : String(job.salaryMax),
+          locationAddress: job.locations[0]?.addressLine ?? '',
+          locationCity: job.locations[0]?.cityCode ?? '',
         }
       : EMPTY,
   );
@@ -114,6 +122,19 @@ export function StaffJobForm({
     ...JOB_POSTING_SHIFT_TYPES.map((value) => ({
       value,
       label: SHIFT_TYPE_LABELS[value],
+    })),
+  ];
+  // BA-15: "Rotating" is a shift, not a job type — it leaked into the type
+  // list via the shared JOB_TYPES enum. Keep it out of the picker; a legacy
+  // job whose type IS ROTATING keeps its value visible while editing.
+  const nonRotatingTypes = JOB_TYPES.filter((value) => value !== 'ROTATING') as JobType[];
+  const jobTypeOptions = [
+    ...(job && !nonRotatingTypes.includes(job.jobType)
+      ? [{ value: job.jobType, label: JOB_TYPE_LABELS[job.jobType] ?? job.jobType }]
+      : []),
+    ...nonRotatingTypes.map((value) => ({
+      value,
+      label: JOB_TYPE_LABELS[value],
     })),
   ];
   const companyOptions = companies.map((item) => ({
@@ -139,6 +160,30 @@ export function StaffJobForm({
       salaryMin: form.salaryMin ? Number(form.salaryMin) : undefined,
       salaryMax: form.salaryMax ? Number(form.salaryMax) : undefined,
     };
+    let location:
+      | {
+          addressLine: string;
+          cityCode: string;
+          location: { lat: number; lng: number };
+        }
+      | undefined;
+    if (!job && form.locationAddress.trim() && form.locationCity.trim()) {
+      try {
+        const { data } = await apiFetch<{ lat: number; lng: number; cityCode: string | null }[]>(
+          `/api/v1/geocode/search?q=${encodeURIComponent(`${form.locationAddress.trim()}, ${form.locationCity.trim()}`)}`,
+        );
+        const match = data?.[0];
+        if (match) {
+          location = {
+            addressLine: form.locationAddress.trim(),
+            cityCode: (match.cityCode ?? form.locationCity.trim()).toUpperCase(),
+            location: { lat: match.lat, lng: match.lng },
+          };
+        }
+      } catch {
+        location = undefined;
+      }
+    }
 
     try {
       let saved: JobView;
@@ -157,7 +202,9 @@ export function StaffJobForm({
         toast.success('Job updated');
       } else {
         const targetCompanyId = companyId ?? selectedCompanyId;
-        const createBody = companyId ? body : { ...body, companyId: targetCompanyId };
+        const createBody = companyId
+          ? { ...body, location }
+          : { ...body, companyId: targetCompanyId, location };
         const fingerprint = JSON.stringify(createBody);
         const key =
           idempotencyKeys.current.get(fingerprint) ??
@@ -196,10 +243,12 @@ export function StaffJobForm({
     Boolean(form.categoryCode) &&
     form.description.trim().length >= 10 &&
     Number(form.vacancies) >= 1 &&
-    (form.jobType !== 'ROTATING' ||
+    (form.shift !== 'ROTATING' ||
       (Number.isInteger(Number(form.shiftHours)) &&
         Number(form.shiftHours) >= 1 &&
         Number(form.shiftHours) <= 24)) &&
+    (Boolean(job) ||
+      (form.locationAddress.trim().length >= 3 && form.locationCity.trim().length >= 2)) &&
     (Boolean(job) || Boolean(companyId) || Boolean(selectedCompanyId));
 
   return (
@@ -243,10 +292,7 @@ export function StaffJobForm({
                 jobType: event.target.value as JobType,
               }))
             }
-            options={JOB_TYPES.map((value) => ({
-              value,
-              label: JOB_TYPE_LABELS[value],
-            }))}
+            options={jobTypeOptions}
           />
         </FormField>
         <FormField label="Shift" required>
@@ -261,7 +307,25 @@ export function StaffJobForm({
             options={shiftOptions}
           />
         </FormField>
-        {form.jobType === 'ROTATING' && (
+        <FormField label="Work location" required className="sm:col-span-2">
+          <Input
+            value={form.locationAddress}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, locationAddress: event.target.value }))
+            }
+            placeholder="Block 1, Gulshan-e-Iqbal"
+          />
+        </FormField>
+        <FormField label="City" required>
+          <Input
+            value={form.locationCity}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, locationCity: event.target.value }))
+            }
+            placeholder="Karachi"
+          />
+        </FormField>
+        {form.shift === 'ROTATING' && (
           <FormField label="Hours per shift" required>
             <Input
               type="number"
@@ -347,7 +411,7 @@ export function StaffJobForm({
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="border-border bg-surface sticky -bottom-4 flex justify-end gap-2 border-t px-1 pt-3 pb-4">
         <Button
           type="button"
           variant="secondary"

@@ -1,7 +1,7 @@
 import 'server-only';
 import { schema } from '@jobbank/db';
 import type { PaginationMeta } from '@jobbank/shared';
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, ilike, inArray } from 'drizzle-orm';
 import { assertPermission, type Actor } from '@/domains/shared/scope';
 import { paginationMeta, type ListQuery } from '@/domains/shared/pagination';
 import { NotFoundError } from '@/domains/shared/errors';
@@ -20,7 +20,8 @@ const mr = schema.matchRuns;
 
 /**
  * The employer's Jobs list: their own company's postings only, newest
- * first.
+ * first. `q` does a case-insensitive substring match on the job title so
+ * the header search works for employers too.
  *
  * M32 — pagination: pass a ListQuery (parsed with parseListQuery, pageSize
  * capped at 100 by the helper) to get one page plus pagination metadata.
@@ -32,14 +33,14 @@ export async function listJobsForEmployer(
   actor: Actor,
   query: Pick<
     ListQuery<'createdAt', Record<string, never>>,
-    'page' | 'pageSize' | 'offset' | 'limit'
+    'page' | 'pageSize' | 'offset' | 'limit' | 'q'
   >,
 ): Promise<{ items: JobView[]; pagination: PaginationMeta }>;
 export async function listJobsForEmployer(
   actor: Actor,
   query?: Pick<
     ListQuery<'createdAt', Record<string, never>>,
-    'page' | 'pageSize' | 'offset' | 'limit'
+    'page' | 'pageSize' | 'offset' | 'limit' | 'q'
   >,
 ): Promise<JobView[] | { items: JobView[]; pagination: PaginationMeta }> {
   assertPermission(actor, 'job:read');
@@ -47,10 +48,11 @@ export async function listJobsForEmployer(
 
   // Cheap id-only pass first: buildJobView runs 3 queries per job, so it
   // only ever runs for the page being returned.
+  const q = query?.q?.trim();
   const ownIds = await db
     .select({ id: j.id, createdAt: j.createdAt })
     .from(j)
-    .where(eq(j.companyId, actor.companyId));
+    .where(and(eq(j.companyId, actor.companyId), q ? ilike(j.title, `%${q}%`) : undefined));
   ownIds.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   const page = query ? ownIds.slice(query.offset, query.offset + query.limit) : ownIds;

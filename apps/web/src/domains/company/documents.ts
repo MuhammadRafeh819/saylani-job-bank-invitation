@@ -19,6 +19,7 @@ import {
   assertCityAccess,
   assertPermission,
   hasPermission,
+  hasRole,
   isSuperAdmin,
   type Actor,
 } from '@/domains/shared/scope';
@@ -192,9 +193,16 @@ async function loadStaffOnboardedCompany(ctx: SignedIn, companyId: string): Prom
     );
   }
   // M9: no self-upload — the onboarder must not supply the documents the
-  // deciding verifier trusts. A colleague in the branch uploads them
-  // (this gate covers both the presign and the confirm step).
-  if (row.createdBy === ctx.actor.userId) {
+  // deciding reviewer trusts. A colleague in the branch uploads them (this
+  // gate covers both the presign and the confirm step). Exception: while the
+  // Branch Admin has asked for more information (INFO_REQUESTED), the
+  // assigned verifier may supply the missing documents — the Branch Admin
+  // still makes the final accept/reject decision, so separation of duties
+  // is preserved.
+  const isVerifierOnly =
+    hasRole(ctx.actor, 'VERIFIER') && !hasRole(ctx.actor, 'SUPER_ADMIN', 'BRANCH_ADMIN');
+  const verifierInfoResponse = isVerifierOnly && row.status === 'INFO_REQUESTED';
+  if (row.createdBy === ctx.actor.userId && !verifierInfoResponse) {
     throw new ConflictError(
       'You cannot upload documents for a company you onboarded. Ask another staff member in your branch.',
       { reason: 'SELF_ATTESTATION' },

@@ -15,17 +15,20 @@ import {
   GENDER_PREFERENCES,
   GENDER_PREFERENCE_LABELS,
   JOB_LANGUAGE_CODES,
+  JOB_POSTING_SHIFT_TYPES,
   JOB_TYPES,
   JOB_TYPE_LABELS,
   jobRequirementsSchema,
   MEDICAL_COVERAGE_SCOPES,
   MEDICAL_COVERAGE_SCOPE_LABELS,
   MIN_SALARY_PKR,
+  SHIFT_TYPE_LABELS,
   STANDARD_LEAVE_DAYS,
   type BonusBasis,
   type BonusFrequency,
   type BonusTier,
   type ExperienceLevel,
+  type JobPostingShiftType,
   type MedicalCoverageScope,
 } from '@jobbank/shared';
 import { useRouter } from 'next/navigation';
@@ -38,12 +41,8 @@ import {
   fieldControlId,
   humanizeFieldKey,
   useFocusFieldErrors,
-} from '../../../../_components/FormErrorSummary';
-import {
-  toFieldErrors,
-  zodFieldErrors,
-  type FieldErrors,
-} from '../../../../_components/applicants/form';
+} from '../FormErrorSummary';
+import { toFieldErrors, zodFieldErrors, type FieldErrors } from '../applicants/form';
 
 interface Props {
   companies: { id: string; name: string }[];
@@ -56,11 +55,18 @@ interface Props {
    * (VERIFIED + city scope) on submit.
    */
   initialCompanyId?: string;
-  /** Where to land after the draft is created. Defaults to the branch-admin list. */
+  /** Where to land after the draft is created. Defaults to the staff jobs list. */
   successHref?: string;
 }
 
-const JOB_TYPE_OPTIONS = JOB_TYPES.map((v) => ({ value: v, label: JOB_TYPE_LABELS[v] }));
+const JOB_TYPE_OPTIONS = JOB_TYPES.filter((v) => v !== 'ROTATING').map((v) => ({
+  value: v,
+  label: JOB_TYPE_LABELS[v],
+}));
+const SHIFT_OPTIONS = JOB_POSTING_SHIFT_TYPES.map((v) => ({
+  value: v,
+  label: SHIFT_TYPE_LABELS[v],
+}));
 const GENDER_OPTIONS = GENDER_PREFERENCES.map((v) => ({
   value: v,
   label: GENDER_PREFERENCE_LABELS[v],
@@ -97,7 +103,7 @@ export function StaffPostJobForm({
   companies,
   categories,
   initialCompanyId,
-  successHref = '/branch-admin/jobs',
+  successHref = '/staff/jobs',
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -110,9 +116,13 @@ export function StaffPostJobForm({
   const [designationCode, setDesignationCode] = useState('');
   const [designations, setDesignations] = useState<{ value: string; label: string }[]>([]);
   const [description, setDescription] = useState('');
+  const [locationAddress, setLocationAddress] = useState('');
+  const [locationCity, setLocationCity] = useState('');
   const [jobType, setJobType] = useState('FULL_TIME');
-  // Shift is always rotating — no dropdown in the form (2026-11-10).
-  const shift = 'ROTATING';
+  // All shift types are selectable (reverted 2026-12-01 after QA). V-9:
+  // new postings no longer silently default to Rotating — Day is the
+  // neutral default, and Rotating asks for shift hours.
+  const [shift, setShift] = useState<JobPostingShiftType>('DAY');
   const [shiftHours, setShiftHours] = useState('');
   const [genderPreference, setGenderPreference] = useState('ANY');
   const [vacancies, setVacancies] = useState('1');
@@ -165,6 +175,36 @@ export function StaffPostJobForm({
     startTransition(async () => {
       setError(null);
       try {
+        if (!locationAddress.trim() || !locationCity.trim()) {
+          setErrors({
+            'location.addressLine': 'Enter the work address',
+            'location.cityCode': 'Enter the city',
+          });
+          requestErrorFocus();
+          return;
+        }
+        let location:
+          | {
+              addressLine: string;
+              cityCode: string;
+              location: { lat: number; lng: number };
+            }
+          | undefined;
+        if (locationAddress.trim() && locationCity.trim()) {
+          const { data } = await apiFetch<
+            { lat: number; lng: number; cityCode: string | null; addressLine: string }[]
+          >(
+            `/api/v1/geocode/search?q=${encodeURIComponent(`${locationAddress.trim()}, ${locationCity.trim()}`)}`,
+          );
+          const match = data?.[0];
+          if (match) {
+            location = {
+              addressLine: locationAddress.trim(),
+              cityCode: (match.cityCode ?? locationCity.trim()).toUpperCase(),
+              location: { lat: match.lat, lng: match.lng },
+            };
+          }
+        }
         const body = {
           companyId,
           title: title.trim(),
@@ -173,7 +213,7 @@ export function StaffPostJobForm({
           description: description.trim(),
           jobType,
           shift,
-          shiftHours: jobType === 'ROTATING' && shiftHours ? parseInt(shiftHours, 10) : undefined,
+          shiftHours: shift === 'ROTATING' && shiftHours ? parseInt(shiftHours, 10) : undefined,
           genderPreference,
           vacancies: parseInt(vacancies, 10),
           salaryMin: salaryMin ? parseInt(salaryMin, 10) : undefined,
@@ -202,6 +242,7 @@ export function StaffPostJobForm({
           transportAllowance,
           eobi,
           lifeInsurance,
+          location,
         };
         // Audit 2026-11-11 (H-07): validate client-side with the same
         // schema the server enforces, so a bad salary or missing bonus
@@ -328,7 +369,40 @@ export function StaffPostJobForm({
                 options={JOB_TYPE_OPTIONS}
               />
             </FormField>
-            {jobType === 'ROTATING' && (
+            <FormField label="Shift" required id={fieldControlId('shift')} error={errors.shift}>
+              <Select
+                value={shift}
+                onChange={(e) => setShift(e.target.value as JobPostingShiftType)}
+                options={SHIFT_OPTIONS}
+              />
+            </FormField>
+            <FormField
+              label="Work location"
+              required
+              className="sm:col-span-2"
+              id={fieldControlId('location.addressLine')}
+              error={errors['location.addressLine']}
+              hint="The address and city shown on the job."
+            >
+              <Input
+                value={locationAddress}
+                onChange={(e) => setLocationAddress(e.target.value)}
+                placeholder="e.g. Block 1, Gulshan-e-Iqbal"
+              />
+            </FormField>
+            <FormField
+              label="City"
+              required
+              id={fieldControlId('location.cityCode')}
+              error={errors['location.cityCode']}
+            >
+              <Input
+                value={locationCity}
+                onChange={(e) => setLocationCity(e.target.value)}
+                placeholder="e.g. Karachi"
+              />
+            </FormField>
+            {shift === 'ROTATING' && (
               <FormField
                 label="How many hours for that shift?"
                 required
@@ -638,7 +712,7 @@ export function StaffPostJobForm({
                 !categoryCode ||
                 !description ||
                 !vacancies ||
-                (jobType === 'ROTATING' && !shiftHours)
+                (shift === 'ROTATING' && !shiftHours)
               }
             >
               Create job draft

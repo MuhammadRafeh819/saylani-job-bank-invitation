@@ -137,6 +137,9 @@ export function SearchableSelect({
         placeholder={placeholder}
         disabled={disabled}
         value={query}
+        // Long option labels (e.g. "Industrial stitching") get visually
+        // truncated in narrow columns — the tooltip shows the full value.
+        title={dirty ? undefined : selectedLabel || undefined}
         onChange={(event) => handleChange(event.target.value)}
         onFocus={(event) => {
           if (disabled) return;

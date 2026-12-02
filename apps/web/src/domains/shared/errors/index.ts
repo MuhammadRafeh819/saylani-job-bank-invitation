@@ -10,6 +10,7 @@ export {
   RateLimitedError,
   RateLimitUnavailableError,
   ScopeViolationError,
+  SmsUnavailableError,
   UnauthenticatedError,
   ValidationError,
   type ScopeTarget,

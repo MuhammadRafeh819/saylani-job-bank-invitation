@@ -17,7 +17,7 @@ interface Props {
 export function FilterSection({ title, selectedCount = 0, defaultOpen = true, children }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="border-border border-b py-3 first:pt-0 last:border-b-0 last:pb-0">
+    <section className="border-border min-w-0 border-b py-3 first:pt-0 last:border-b-0 last:pb-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

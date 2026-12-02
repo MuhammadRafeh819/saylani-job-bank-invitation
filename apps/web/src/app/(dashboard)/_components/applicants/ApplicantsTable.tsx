@@ -265,7 +265,7 @@ export function ApplicantsTable({ rows, meta, sort, branches, skills, cities, ar
               Clear all
             </button>
           </div>
-          <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">{filterSections}</div>
+          <div className="grid min-w-0 gap-x-6 sm:grid-cols-2 lg:grid-cols-3">{filterSections}</div>
         </div>
       )}
       <ActiveFilterChips

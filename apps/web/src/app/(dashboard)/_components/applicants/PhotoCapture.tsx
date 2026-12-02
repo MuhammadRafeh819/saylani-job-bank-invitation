@@ -564,6 +564,7 @@ export function PhotoCapture({
             leftIcon={<Upload />}
             onClick={() => fileInputRef.current?.click()}
             disabled={disabled}
+            className="h-auto min-h-8 py-1.5 text-center leading-snug whitespace-normal"
           >
             Upload a photo
           </Button>
@@ -575,6 +576,7 @@ export function PhotoCapture({
               fullWidth
               onClick={() => onSkippedChange(true)}
               disabled={disabled}
+              className="h-auto min-h-8 py-1.5 text-center leading-snug whitespace-normal"
             >
               Continue without a photo
             </Button>

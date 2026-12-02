@@ -13,6 +13,10 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 export const metadata: Metadata = {
   title: { default: 'Saylani Job Bank', template: '%s · Saylani Job Bank' },
   description: 'Job Bank management and employment matchmaking platform.',
+  // public/favicon.ico is the Saylani emblem cropped from saylani-logo.png.
+  // Without an explicit icon the browser requests /favicon.ico anyway and
+  // logs a 404 on every page (Dec 2026 console reports).
+  icons: { icon: '/favicon.ico' },
 };
 
 export const viewport: Viewport = {

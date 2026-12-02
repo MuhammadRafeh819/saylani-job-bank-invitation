@@ -195,8 +195,8 @@ export function JobsTable({ items, pagination, categories, cities, basePath }: P
         title="Salary (PKR / month)"
         selectedCount={(salaryMin ? 1 : 0) + (salaryMax ? 1 : 0)}
       >
-        <div className="grid gap-2 px-1 py-1">
-          <div className="flex items-center gap-2">
+        <div className="grid min-w-0 gap-2 px-1 py-1">
+          <div className="flex min-w-0 items-center gap-2">
             <Input
               type="number"
               min={0}
@@ -208,8 +208,9 @@ export function JobsTable({ items, pagination, categories, cities, basePath }: P
               onKeyDown={(e) => {
                 if (e.key === 'Enter') applySalary();
               }}
+              wrapperClassName="min-w-0 flex-1"
             />
-            <span className="text-fg-muted text-xs" aria-hidden="true">
+            <span className="text-fg-muted shrink-0 text-xs" aria-hidden="true">
               –
             </span>
             <Input
@@ -223,6 +224,7 @@ export function JobsTable({ items, pagination, categories, cities, basePath }: P
               onKeyDown={(e) => {
                 if (e.key === 'Enter') applySalary();
               }}
+              wrapperClassName="min-w-0 flex-1"
             />
           </div>
           {salaryInvalid && (
@@ -293,7 +295,7 @@ export function JobsTable({ items, pagination, categories, cities, basePath }: P
               Clear all
             </button>
           </div>
-          <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">{filterSections}</div>
+          <div className="grid min-w-0 gap-x-6 sm:grid-cols-2 lg:grid-cols-3">{filterSections}</div>
         </div>
       )}
       <ActiveFilterChips

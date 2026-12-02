@@ -441,6 +441,19 @@ export function apiHandler<
       if (mapped.unexpected) {
         log.error('unhandled error', { method: request.method, path: url.pathname, err: error });
       }
+      if (mapped.status === 422) {
+        // A 422 in a browser console shows only the URL and status, never
+        // which field failed — that is exactly how the Dec 2026 applicant
+        // 422s stayed undiagnosable. The issues are already in the response
+        // body for the client; log them too (field paths and messages only,
+        // never submitted values) so the VPS log can answer "which field"
+        // from the correlation id alone.
+        log.warn('validation failed', {
+          method: request.method,
+          path: url.pathname,
+          issues: mapped.body.error.issues ?? [],
+        });
+      }
       return json(mapped.status, mapped.body, { ...baseHeaders, ...mapped.headers });
     } finally {
       log.info('request', {

@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const { transaction, send } = vi.hoisted(() => ({ transaction: vi.fn(), send: vi.fn() }));
-vi.mock('@/lib/db', () => ({ db: { transaction } }));
+const { transaction, send, deleteWhere } = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  send: vi.fn(),
+  deleteWhere: vi.fn(),
+}));
+vi.mock('@/lib/db', () => ({ db: { transaction, delete: () => ({ where: deleteWhere }) } }));
 vi.mock('@/lib/sms/sms', () => ({ getSmsSender: () => ({ send }) }));
 
 const { generateOtpCode, hashOtp, issueOtp } = await import('./otp');
@@ -23,7 +27,9 @@ describe('OTP codes', () => {
 
   it('sends the code without logging the phone number or OTP', async () => {
     const updateWhere = vi.fn().mockResolvedValue(undefined);
-    const insertValues = vi.fn().mockResolvedValue(undefined);
+    const insertValues = vi
+      .fn()
+      .mockReturnValue({ returning: vi.fn().mockResolvedValue([{ id: 'challenge-1' }]) });
     transaction.mockImplementation(async (callback) =>
       callback({
         update: () => ({ set: () => ({ where: updateWhere }) }),
@@ -45,5 +51,26 @@ describe('OTP codes', () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  it('removes the challenge and reports SMS unavailable (503) when the text fails', async () => {
+    const updateWhere = vi.fn().mockResolvedValue(undefined);
+    const insertValues = vi
+      .fn()
+      .mockReturnValue({ returning: vi.fn().mockResolvedValue([{ id: 'challenge-1' }]) });
+    transaction.mockImplementation(async (callback) =>
+      callback({
+        update: () => ({ set: () => ({ where: updateWhere }) }),
+        insert: () => ({ values: insertValues }),
+      }),
+    );
+    deleteWhere.mockResolvedValue(undefined);
+    send.mockRejectedValue(new Error('SMS_PROVIDER=console cannot be used in production'));
+    await expect(issueOtp('+923001234567', null)).rejects.toMatchObject({
+      name: 'SmsUnavailableError',
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    expect(deleteWhere).toHaveBeenCalled();
   });
 });

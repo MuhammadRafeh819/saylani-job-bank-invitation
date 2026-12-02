@@ -119,6 +119,22 @@ export class RateLimitUnavailableError extends DomainError {
 }
 
 /**
+ * An SMS code could not be sent (no gateway configured, or the gateway
+ * failed). A 503 with a plain message, not a generic 500: the code was
+ * never sent, so retrying will not help until the SMS service is fixed —
+ * and the caller must not treat this as a wrong number or a rate limit.
+ */
+export class SmsUnavailableError extends DomainError {
+  constructor() {
+    super(
+      'SERVICE_UNAVAILABLE',
+      503,
+      'Text messages are not available right now. Please try again later.',
+    );
+  }
+}
+
+/**
  * True when `error` (or a wrapped cause, e.g. drizzle's query error) is a Postgres
  * unique-constraint violation — optionally on one named constraint. Use it to turn the race
  * a pre-check cannot close (two requests inserting the same value) into a ConflictError.

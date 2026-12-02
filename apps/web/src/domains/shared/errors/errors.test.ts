@@ -8,6 +8,7 @@ import {
   NotFoundError,
   RateLimitedError,
   ScopeViolationError,
+  SmsUnavailableError,
   UnauthenticatedError,
   ValidationError,
 } from './errors';
@@ -23,6 +24,7 @@ describe('toErrorResponse', () => {
     [new NotFoundError('Company', 'c-1'), 404, 'NOT_FOUND'],
     [new ConflictError('Already verified'), 409, 'CONFLICT'],
     [new InvalidTransitionError('company', 'VERIFIED', 'VERIFY'), 409, 'INVALID_TRANSITION'],
+    [new SmsUnavailableError(), 503, 'SERVICE_UNAVAILABLE'],
   ])('maps %s', (error, status, code) => {
     const res = toErrorResponse(error, CID);
     expect(res.status).toBe(status);

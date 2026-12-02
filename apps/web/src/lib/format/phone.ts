@@ -3,32 +3,14 @@
  * Mobile numbers start with 3 after the country code and have 10 national digits.
  */
 
-import { PAKISTAN_MOBILE_PREFIXES as SHARED_MOBILE_PREFIXES } from '@jobbank/shared';
-
 const NATIONAL_MOBILE = /^3\d{9}$/;
 
-/** Original Pakistani mobile allocations; MNP means these do not identify the current operator. */
-export const PAKISTAN_MOBILE_PREFIXES = [
-  ...Array.from({ length: 10 }, (_, i) => ({ prefix: `30${i}`, network: 'Jazz' })),
-  ...Array.from({ length: 10 }, (_, i) => ({ prefix: `31${i}`, network: 'Zong' })),
-  ...Array.from({ length: 10 }, (_, i) => ({ prefix: `32${i}`, network: 'Jazz' })),
-  ...Array.from({ length: 9 }, (_, i) => ({ prefix: `33${i}`, network: 'Ufone' })),
-  { prefix: '339', network: 'ONIC' },
-  ...Array.from({ length: 10 }, (_, i) => ({ prefix: `34${i}`, network: 'Telenor' })),
-  ...Array.from({ length: 3 }, (_, i) => ({ prefix: `35${5 + i}`, network: 'SCOM' })),
-  ...Array.from({ length: 6 }, (_, i) => ({ prefix: `36${i}`, network: 'Zong' })),
-  ...Array.from({ length: 9 }, (_, i) => ({ prefix: `37${i + 1}`, network: 'ONIC' })),
-] as const;
-
-// Audit 2026-11-11 (L-03): the supported set comes from @jobbank/shared —
-// the same list pkMobileSchema refines against — so the input, the schema
-// and the server domains can never disagree again. The table above only
-// adds the network label for the prefix dropdown; format.test.ts asserts
-// the two lists hold the same prefixes.
-const supportedPrefixes = new Set<string>(SHARED_MOBILE_PREFIXES);
-
+// No prefix allowlist any more (2026-12-02): any 3xx prefix is accepted
+// as long as the number is exactly 10 national digits starting with 3.
+// isSupportedPkMobile is kept as the name the input and server domains
+// already call — it now means "valid mobile shape", not "listed prefix".
 export function isSupportedPkMobile(e164: string): boolean {
-  return supportedPrefixes.has(e164.slice(3, 6));
+  return NATIONAL_MOBILE.test(toNationalMobileDigits(e164));
 }
 
 /** Extracts the 10-digit national mobile number from any common way people type it. */

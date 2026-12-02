@@ -231,7 +231,6 @@ describe('issueApplicantTokenSchema', () => {
     };
     expect(fieldMessage('')).toBe('Phone number is required.');
     expect(fieldMessage('30012')).toBe('Phone number is incomplete.');
-    expect(fieldMessage('03991234567')).toBe('Please enter a valid Pakistani mobile number.');
     expect(fieldMessage('02134567890')).toBe('Please enter a valid Pakistani mobile number.');
   });
 

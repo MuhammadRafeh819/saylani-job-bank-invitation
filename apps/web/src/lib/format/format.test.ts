@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAKISTAN_MOBILE_PREFIXES as SHARED_MOBILE_PREFIXES } from '@jobbank/shared';
 import { formatCnic, isValidCnic, maskCnic } from './cnic';
 import {
-  PAKISTAN_MOBILE_PREFIXES,
   formatPkMobileDisplay,
   formatPkMobileNational,
   isSupportedPkMobile,
@@ -33,18 +31,13 @@ describe('normalizePkMobile', () => {
     expect(maskPkMobile('short')).toBe('***');
   });
 
-  it('recognizes only listed original allocation prefixes', () => {
+  // No prefix allowlist any more (2026-12-02): any 3xx prefix is
+  // accepted as long as the number is 10 digits starting with 3.
+  it('accepts any 3xx prefix, including previously unlisted ones', () => {
     expect(isSupportedPkMobile('+923441234567')).toBe(true);
-    expect(isSupportedPkMobile('+923991234567')).toBe(false);
-  });
-
-  // Audit 2026-11-11 (L-03): the dropdown table and the shared schema
-  // list must hold the same prefixes, or the input and the schema
-  // disagree again.
-  it('dropdown prefix table matches the shared allowlist', () => {
-    expect([...PAKISTAN_MOBILE_PREFIXES.map(({ prefix }) => prefix)].sort()).toEqual(
-      [...SHARED_MOBILE_PREFIXES].sort(),
-    );
+    expect(isSupportedPkMobile('+923701234567')).toBe(true);
+    expect(isSupportedPkMobile('+923991234567')).toBe(true);
+    expect(isSupportedPkMobile('+922134567890')).toBe(false);
   });
 });
 

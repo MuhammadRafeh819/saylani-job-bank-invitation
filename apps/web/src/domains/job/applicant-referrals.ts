@@ -261,11 +261,14 @@ export async function listJobApplicantReferrals(
   if (hasRole(actor, 'APPLICANT') && !INTERNAL_ROLES.some((role) => actor.roles.includes(role)))
     throw new ForbiddenError('Applicants can only view jobs referred to them');
   const job = await loadJob(db, jobId);
-  if (actor.companyId && isPureEmployer(actor) && job.companyId !== actor.companyId) {
+  const pureEmployer = isPureEmployer(actor);
+  if (pureEmployer && (!actor.companyId || job.companyId !== actor.companyId)) {
     throw new NotFoundError('Job', jobId);
   }
 
-  await assertCityAccess(actor, job.branchId, { entityType: 'job', entityId: job.id });
+  if (!pureEmployer) {
+    await assertCityAccess(actor, job.branchId, { entityType: 'job', entityId: job.id });
+  }
   const rows = await db
     .select()
     .from(jar)

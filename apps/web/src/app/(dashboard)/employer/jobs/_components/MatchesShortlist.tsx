@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { BarChart3, Check, Eye, RefreshCw, UserPlus, Users, X } from 'lucide-react';
 import type { JobMatchView, MatchesPage, MatchReviewStatus } from '@/domains/matching';
@@ -18,8 +18,11 @@ export interface ReasonOption {
 
 interface Props {
   jobId: string;
+  jobTitle: string;
   /** Recalculate is only allowed for OPEN jobs — show that instead of a confusing error. */
   jobStatus: string;
+  vacancies: number;
+  vacanciesFilled: number;
   matches: MatchesPage;
   page: number;
   pageSize: number;
@@ -61,11 +64,23 @@ const TERMINAL: MatchReviewStatus[] = ['HIRED', 'REJECTED'];
 type MatchRow = JobMatchView & { rank: number };
 type PendingDecision = { applicantId: string; name: string } | null;
 
-export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, reasons }: Props) {
+export function MatchesShortlist({
+  jobId,
+  jobTitle,
+  jobStatus,
+  vacancies,
+  vacanciesFilled,
+  matches,
+  page,
+  pageSize,
+  reasons,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshQueuedAt, setRefreshQueuedAt] = useState<number | null>(null);
+  const [workerWaitExpired, setWorkerWaitExpired] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
   const [breakdown, setBreakdown] = useState<JobMatchView | null>(null);
   const [rejecting, setRejecting] = useState<PendingDecision>(null);
@@ -75,7 +90,35 @@ export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, re
   const [modalError, setModalError] = useState<string | null>(null);
 
   const { run } = matches;
+  const failedRun = matches.failedRun ?? (run?.status === 'FAILED' ? run : null);
+  const showingLastSuccessfulRun = failedRun !== null && run?.status === 'COMPLETED';
   const rows = matches.matches.map((m, i) => ({ ...m, rank: (page - 1) * pageSize + i + 1 }));
+  const runIsPending = run?.status === 'PENDING';
+  const runIsRunning = run?.status === 'RUNNING';
+  const runIsActive = runIsPending || runIsRunning;
+  const pendingEventAt = matches.pendingAt?.getTime() ?? 0;
+  const localQueueAt = refreshQueuedAt ?? 0;
+  const latestQueueAt = Math.max(pendingEventAt, localQueueAt) || null;
+  const queuedSince = runIsPending ? run.createdAt.getTime() : runIsRunning ? null : latestQueueAt;
+
+  useEffect(() => {
+    if (!run || runIsActive || refreshQueuedAt === null) return;
+    if (run.createdAt.getTime() >= refreshQueuedAt) setRefreshQueuedAt(null);
+  }, [run, runIsActive, refreshQueuedAt]);
+
+  useEffect(() => {
+    if (queuedSince === null) {
+      setWorkerWaitExpired(false);
+      return;
+    }
+
+    setWorkerWaitExpired(false);
+    const timer = setTimeout(
+      () => setWorkerWaitExpired(true),
+      Math.max(0, 5_000 - (Date.now() - queuedSince)),
+    );
+    return () => clearTimeout(timer);
+  }, [queuedSince]);
 
   const reasonLabel = (code: string | null) =>
     code ? (reasons.find((r) => r.code === code)?.label ?? code) : null;
@@ -87,20 +130,35 @@ export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, re
     router.push(`${pathname}${params.toString() ? `?${params}` : ''}`);
   };
 
-  function handleRefresh() {
-    startRefresh(async () => {
-      try {
-        await apiFetch(`/api/v1/jobs/${jobId}/matches/refresh`, { method: 'POST' });
-        toast.success('Recalculation queued — updated scores will appear in a few seconds.');
-        // The Python worker usually finishes in well under a second (LISTEN
-        // wakeup). Refresh twice: right after the worker's typical runtime
-        // and again in case it is busy with a backlog.
-        setTimeout(() => router.refresh(), 2_500);
-        setTimeout(() => router.refresh(), 7_000);
-      } catch (e) {
-        toast.error(friendlyApiError(e));
-      }
-    });
+  async function handleRefresh() {
+    setRefreshing(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const toastId = `matches-refresh-${jobId}`;
+    toast.loading('Queueing recalculation…', { id: toastId, duration: 15_000 });
+    try {
+      await apiFetch(`/api/v1/jobs/${jobId}/matches/refresh`, {
+        method: 'POST',
+        signal: controller.signal,
+      });
+      setRefreshQueuedAt(Date.now());
+      toast.dismiss(toastId);
+      toast.success('Recalculation queued…', { id: `${toastId}-result`, duration: 8_000 });
+      router.refresh();
+      setTimeout(() => router.refresh(), 2_500);
+      setTimeout(() => router.refresh(), 7_000);
+    } catch (e) {
+      toast.dismiss(toastId);
+      toast.error(
+        controller.signal.aborted
+          ? 'The request timed out. It may still be queued; refresh the page before retrying.'
+          : friendlyApiError(e),
+        { id: `${toastId}-result`, duration: 8_000 },
+      );
+    } finally {
+      clearTimeout(timeout);
+      setRefreshing(false);
+    }
   }
 
   const canRefresh = jobStatus === 'OPEN';
@@ -162,35 +220,100 @@ export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, re
     </Button>
   );
 
-  // No completed or failed run yet.
-  if (!run) {
+  const queuedRequest = queuedSince !== null && !runIsActive;
+
+  // No completed or failed run yet, or the worker has not finished this run.
+  if (!run || runIsActive) {
     return (
       <div className="grid w-full gap-6">
-        <ShortlistHeader onRefresh={refreshButton} />
-        <EmptyState
-          icon={Users}
-          title="Matching hasn't run for this job yet"
-          description={
-            canRefresh
-              ? 'The engine shortlists eligible applicants by skills, experience, distance and preferences. Run it now — it usually finishes in under a second.'
-              : 'Matching runs when the job is published. Publish this job to generate the shortlist.'
-          }
-          action={refreshButton}
+        <ShortlistHeader
+          jobTitle={jobTitle}
+          jobStatus={jobStatus}
+          vacancies={vacancies}
+          vacanciesFilled={vacanciesFilled}
+          onRefresh={refreshButton}
         />
+        {runIsActive || queuedRequest ? (
+          <div className="border-border bg-surface grid gap-2 rounded-xl border p-5" role="status">
+            <div className="flex items-center gap-2">
+              <StatusPill
+                label={runIsRunning ? 'Running…' : 'Queued'}
+                tone={runIsRunning ? 'info' : 'neutral'}
+                pulse={runIsRunning}
+              />
+              <p className="text-fg font-medium">
+                {runIsRunning ? 'Matching is running' : 'Matching is queued'}
+              </p>
+            </div>
+            <p className="text-fg-muted text-sm">
+              {runIsRunning
+                ? 'Scores will appear when the matching worker finishes.'
+                : 'The request is waiting for the matching worker to start.'}
+            </p>
+            {workerWaitExpired && !runIsRunning && (
+              <p className="text-warning text-sm" role="alert">
+                The request is still pending in the queue. The matching worker may not be running;
+                start it locally with <span className="font-mono">pnpm matching:dev</span>.
+              </p>
+            )}
+          </div>
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="Matching hasn't run for this job yet"
+            description={
+              canRefresh
+                ? 'The engine shortlists eligible applicants by skills, experience, distance and preferences. Run it now. If the request stays queued, start the matching worker locally with pnpm matching:dev.'
+                : 'Matching runs when the job is published. Publish this job to generate the shortlist.'
+            }
+            action={refreshButton}
+          />
+        )}
       </div>
     );
   }
 
-  const runPill = RUN_PILL[run.status] ?? { label: run.status, tone: 'neutral' as const };
+  const runPill = queuedRequest
+    ? { label: 'Recalculation queued', tone: 'info' as const, pulse: true }
+    : showingLastSuccessfulRun
+      ? { label: 'Last successful run', tone: 'warning' as const }
+      : (RUN_PILL[run.status] ?? { label: run.status, tone: 'neutral' as const });
 
   return (
     <div className="grid w-full gap-6">
-      <ShortlistHeader onRefresh={refreshButton} />
+      <ShortlistHeader
+        jobTitle={jobTitle}
+        jobStatus={jobStatus}
+        vacancies={vacancies}
+        vacanciesFilled={vacanciesFilled}
+        onRefresh={refreshButton}
+      />
 
-      {run.status === 'FAILED' && (
+      {failedRun && (
         <div className="border-danger/40 bg-danger-soft/40 rounded-xl border p-4">
-          <p className="text-fg text-sm font-medium">The last matching run failed</p>
-          <p className="text-fg-muted mt-1 text-sm">{run.error ?? 'No details were recorded.'}</p>
+          <p className="text-fg text-sm font-medium">
+            {showingLastSuccessfulRun
+              ? 'The latest matching run failed; showing the last successful shortlist.'
+              : 'The last matching run failed'}
+          </p>
+          <p className="text-fg-muted mt-1 text-sm">
+            {failedRun.error ?? 'No details were recorded.'}
+          </p>
+        </div>
+      )}
+
+      {queuedRequest && (
+        <div className="border-border bg-surface grid gap-2 rounded-xl border p-4" role="status">
+          <p className="text-fg text-sm font-medium">Recalculation is queued</p>
+          <p className="text-fg-muted text-sm">
+            Waiting for the matching worker to start. If it remains pending, start the worker
+            locally with <span className="font-mono">pnpm matching:dev</span>.
+          </p>
+          {workerWaitExpired && (
+            <p className="text-warning text-sm" role="alert">
+              The request is still pending in the queue. The matching worker may not be running.
+            </p>
+          )}
         </div>
       )}
 
@@ -202,7 +325,10 @@ export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, re
         </span>
         {run.completedAt && (
           <>
-            <span className="text-fg-subtle">Calculated {formatDate(run.completedAt)}</span>
+            <span className="text-fg-subtle">
+              {showingLastSuccessfulRun ? 'Last successful calculation' : 'Calculated'}{' '}
+              {formatDate(run.completedAt)}
+            </span>
             <span className="text-fg-subtle ml-2">
               · The matching worker must be running for a fresh run — locally:{' '}
               <span className="font-mono text-[10px]">pnpm matching:dev</span>
@@ -577,17 +703,42 @@ export function MatchesShortlist({ jobId, jobStatus, matches, page, pageSize, re
   );
 }
 
-function ShortlistHeader({ onRefresh }: { onRefresh: ReactNode }) {
+function ShortlistHeader({
+  jobTitle,
+  jobStatus,
+  vacancies,
+  vacanciesFilled,
+  onRefresh,
+}: {
+  jobTitle: string;
+  jobStatus: string;
+  vacancies: number;
+  vacanciesFilled: number;
+  onRefresh: ReactNode;
+}) {
+  const statusLabel =
+    jobStatus === 'OPEN' ? 'Open' : `${jobStatus.slice(0, 1)}${jobStatus.slice(1).toLowerCase()}`;
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 className="text-fg text-2xl font-semibold">Applicant shortlist</h1>
-        <p className="text-fg-muted mt-1 text-sm">
-          Ranked by the auto-matching engine — shortlist, hire or reject; every decision notifies
-          the applicant.
-        </p>
-      </div>
-      <div className="shrink-0">{onRefresh}</div>
-    </header>
+    <div className="grid gap-4">
+      <section className="border-border bg-surface flex flex-wrap items-center justify-between gap-4 rounded-xl border p-5">
+        <h1 className="text-fg text-2xl font-semibold">{jobTitle}</h1>
+        <div className="flex items-center gap-4">
+          <StatusPill label={statusLabel} tone={jobStatus === 'OPEN' ? 'success' : 'neutral'} />
+          <span className="text-fg-muted numeric text-sm">
+            {vacanciesFilled}/{vacancies} filled
+          </span>
+        </div>
+      </section>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-fg text-xl font-semibold">Applicant shortlist</h2>
+          <p className="text-fg-muted mt-1 text-sm">
+            Ranked by the auto-matching engine — shortlist, hire or reject; every decision notifies
+            the applicant.
+          </p>
+        </div>
+        <div className="shrink-0">{onRefresh}</div>
+      </header>
+    </div>
   );
 }

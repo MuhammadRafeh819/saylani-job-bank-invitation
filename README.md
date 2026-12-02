@@ -97,9 +97,30 @@ Local service connections in `.env.example` use `127.0.0.1` rather than `localho
 to avoid IPv6 forwarding timeouts with Docker Desktop on Windows. If an existing
 `.env` uses `localhost` for PostgreSQL, Redis, S3, or SMTP, change those service
 hosts to `127.0.0.1` and restart the affected apps.
-When starting the matching service from `services/matching`, export
-`MATCHING_DATABASE_URL` and `MATCHING_REDIS_URL` from the root `.env` or set them
-in a `services/matching/.env` file; it does not automatically load the root file.
+The matching worker loads `services/matching/.env`, not the root `.env`. From
+PowerShell at the repository root, create that ignored local file from the
+runtime app credentials (never the `jobbank` owner credentials) and authenticated
+local Redis URL:
+
+```powershell
+$envLines = Get-Content .env
+$databaseLine = $envLines | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -Last 1
+$redisLine = $envLines | Where-Object { $_ -match '^REDIS_URL=' } | Select-Object -Last 1
+if (-not $databaseLine -or -not $redisLine) { throw 'Set DATABASE_URL and REDIS_URL in the root .env first.' }
+if ($databaseLine -notmatch '^DATABASE_URL=postgres(?:ql)?://app_rw:') { throw 'DATABASE_URL must use the app_rw runtime role.' }
+$databaseLine = $databaseLine -replace '^DATABASE_URL=', 'MATCHING_DATABASE_URL='
+$databaseLine = $databaseLine -replace '@(?:localhost|127\.0\.0\.1):5433/', '@127.0.0.1:5433/'
+$redisLine = $redisLine -replace '^REDIS_URL=', 'MATCHING_REDIS_URL='
+$redisLine = $redisLine -replace '@(?:localhost|127\.0\.0\.1):6380(?=/|$)', '@127.0.0.1:6380'
+Set-Content -Path services/matching/.env -Value @($databaseLine, $redisLine) -Encoding ascii
+```
+
+The local Compose stack provisions `app_rw` as the non-owner runtime role and
+the database migrations grant it the worker's required access. The worker's
+Redis cache is optional, but the local Redis instance requires the password
+already present in `REDIS_URL`, so copy that URL rather than using the default.
+Run `pnpm matching:install` first if `services/matching/.venv` is missing, then
+start the worker from the repository root with `pnpm matching:dev`.
 
 The matching service's `/internal/matches` endpoints require an `Authorization: Bearer <token>`
 header matching `MATCHING_INTERNAL_API_TOKEN` (a random secret of at least 32 characters).

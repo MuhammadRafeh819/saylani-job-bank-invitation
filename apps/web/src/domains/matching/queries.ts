@@ -87,14 +87,17 @@ export interface MatchRunSummary {
   candidateCount: number | null;
   eligibleCount: number | null;
   error: string | null;
+  createdAt: Date;
   startedAt: Date | null;
   completedAt: Date | null;
 }
 
 export interface MatchesPage {
   run: MatchRunSummary | null;
+  failedRun: MatchRunSummary | null;
   matches: JobMatchView[];
   total: number;
+  pendingAt: Date | null;
 }
 
 /** Short pages are immutable per run (run_id in the key), so a fresh run's new
@@ -105,16 +108,34 @@ const shortlistCacheKey = (jobId: string, runId: string, page: number, pageSize:
   `mj:sl:v1:${jobId}:${runId}:${page}:${pageSize}`;
 
 function reviveDates(raw: MatchesPage): MatchesPage {
-  if (raw.run) {
+  for (const run of [raw.run, raw.failedRun]) {
+    if (!run) continue;
     // JSON round-trip turned Date fields into ISO strings.
-    if (raw.run.startedAt) raw.run.startedAt = new Date(raw.run.startedAt as unknown as string);
-    if (raw.run.completedAt)
-      raw.run.completedAt = new Date(raw.run.completedAt as unknown as string);
+    if (run.createdAt) run.createdAt = new Date(run.createdAt as unknown as string);
+    if (run.startedAt) run.startedAt = new Date(run.startedAt as unknown as string);
+    if (run.completedAt) run.completedAt = new Date(run.completedAt as unknown as string);
   }
+  if (raw.pendingAt) raw.pendingAt = new Date(raw.pendingAt as unknown as string);
   return raw;
 }
 
-/** Latest run's shortlist, score-sorted, with the factor breakdown per match. */
+function summarizeRun(runRow: typeof mr.$inferSelect): MatchRunSummary {
+  return {
+    id: runRow.id,
+    status: runRow.status,
+    triggerType: runRow.triggerType,
+    criteriaVersion: runRow.criteriaVersion,
+    scoringVersion: runRow.scoringVersion,
+    candidateCount: runRow.candidateCount,
+    eligibleCount: runRow.eligibleCount,
+    error: runRow.error,
+    createdAt: runRow.createdAt,
+    startedAt: runRow.startedAt,
+    completedAt: runRow.completedAt,
+  };
+}
+
+/** Latest successful shortlist, with the latest failure retained separately. */
 export async function getLatestJobMatches(
   executor: DbExecutor,
   jobId: string,
@@ -123,25 +144,61 @@ export async function getLatestJobMatches(
   const [runRow] = await executor
     .select()
     .from(mr)
-    .where(and(eq(mr.jobId, jobId), inArray(mr.status, ['COMPLETED', 'FAILED'])))
+    .where(eq(mr.jobId, jobId))
     .orderBy(desc(mr.createdAt))
     .limit(1);
-  if (!runRow) return { run: null, matches: [], total: 0 };
+  const [pendingEvent] = await executor
+    .select({ nextAttemptAt: mo.nextAttemptAt })
+    .from(mo)
+    .where(
+      and(
+        eq(mo.eventType, 'JOB_MATCH_REQUESTED'),
+        eq(mo.dedupeKey, jobId),
+        eq(mo.status, 'PENDING'),
+      ),
+    )
+    .orderBy(desc(mo.createdAt))
+    .limit(1);
+  const pendingAt =
+    pendingEvent && (!runRow || pendingEvent.nextAttemptAt > runRow.createdAt)
+      ? pendingEvent.nextAttemptAt
+      : null;
+  if (!runRow) return { run: null, failedRun: null, matches: [], total: 0, pendingAt };
+
+  const failedRunRow = runRow.status === 'FAILED' ? runRow : null;
+  let displayRunRow = runRow;
+  if (failedRunRow) {
+    const [completedRunRow] = await executor
+      .select()
+      .from(mr)
+      .where(and(eq(mr.jobId, jobId), eq(mr.status, 'COMPLETED')))
+      .orderBy(desc(mr.createdAt))
+      .limit(1);
+    if (completedRunRow) displayRunRow = completedRunRow;
+  }
 
   const redis = getRedis();
-  const cacheKey = shortlistCacheKey(jobId, runRow.id, opts.page, opts.pageSize);
-  if (redis) {
+  const cacheKey = shortlistCacheKey(jobId, displayRunRow.id, opts.page, opts.pageSize);
+  const cacheableRun = displayRunRow.status === 'COMPLETED' || displayRunRow.status === 'FAILED';
+  if (redis && cacheableRun) {
     try {
       const hit = await redis.get(cacheKey);
-      if (hit) return reviveDates(JSON.parse(hit) as MatchesPage);
+      if (hit) {
+        const page = reviveDates(JSON.parse(hit) as MatchesPage);
+        page.pendingAt = pendingAt;
+        page.failedRun = failedRunRow ? summarizeRun(failedRunRow) : null;
+        return page;
+      }
     } catch {
       // cache trouble must never break the shortlist view — fall through to DB
     }
   }
 
-  const page = await finishPage(executor, runRow, opts);
+  const page = await finishPage(executor, displayRunRow, opts);
+  page.pendingAt = pendingAt;
+  page.failedRun = failedRunRow ? summarizeRun(failedRunRow) : null;
 
-  if (redis) {
+  if (redis && cacheableRun) {
     try {
       await redis.set(cacheKey, JSON.stringify(page), 'EX', SHORTLIST_TTL_SECONDS);
     } catch {
@@ -184,18 +241,7 @@ async function finishPage(
     : [];
 
   return {
-    run: {
-      id: runRow.id,
-      status: runRow.status,
-      triggerType: runRow.triggerType,
-      criteriaVersion: runRow.criteriaVersion,
-      scoringVersion: runRow.scoringVersion,
-      candidateCount: runRow.candidateCount,
-      eligibleCount: runRow.eligibleCount,
-      error: runRow.error,
-      startedAt: runRow.startedAt,
-      completedAt: runRow.completedAt,
-    },
+    run: summarizeRun(runRow),
     matches: rows.map(({ match: r, fullName }) => {
       const matchFactors = factors
         .filter((f) => f.jobMatchId === r.id)
@@ -231,6 +277,8 @@ async function finishPage(
       };
     }),
     total,
+    failedRun: null,
+    pendingAt: null,
   };
 }
 

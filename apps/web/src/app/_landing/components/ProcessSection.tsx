@@ -1,7 +1,10 @@
 'use client';
 
+import { AlertDialog } from 'radix-ui';
 import { motion } from 'framer-motion';
 import NextLink from 'next/link';
+import { useState } from 'react';
+import { Button } from '@/components/atoms/Button';
 import { BrandMark } from '@/components/brands/BrandMark';
 
 const STEPS = [
@@ -28,6 +31,10 @@ const STEPS = [
 ];
 
 export function ProcessSection() {
+  // Self-registration is not built yet: the signup button opens a notice
+  // instead of sending new applicants to the OTP sign-in. Existing job
+  // seekers can still reach sign-in from inside the notice.
+  const [signupNoticeOpen, setSignupNoticeOpen] = useState(false);
   return (
     <section className="w-full px-4 md:px-[60px]">
       <div className="mx-auto flex max-w-[1240px] flex-col items-center gap-10 py-6 sm:py-10">
@@ -88,15 +95,42 @@ export function ProcessSection() {
             <div className="flex flex-col gap-4 text-center">
               <h3 className="text-lg font-semibold text-black">Create a job-seeker account</h3>
               <p className="text-sm leading-relaxed text-[#71717A]">
-                Use your mobile number and verify it with a one-time code. Employer signup remains
-                separate.
+                Self-registration is under development. Our staff can create your applicant account
+                at a Saylani branch — employer signup remains separate.
               </p>
-              <NextLink
-                href="/login?role=applicant"
-                className="mt-2 flex h-[50px] w-full items-center justify-center rounded-full bg-black text-[15px] font-medium text-white transition-colors hover:bg-neutral-800"
-              >
-                Sign in or register
-              </NextLink>
+              <AlertDialog.Root open={signupNoticeOpen} onOpenChange={setSignupNoticeOpen}>
+                <AlertDialog.Trigger asChild>
+                  <button
+                    type="button"
+                    className="mt-2 flex h-[50px] w-full items-center justify-center rounded-full bg-black text-[15px] font-medium text-white transition-colors hover:bg-neutral-800"
+                  >
+                    Sign in or register
+                  </button>
+                </AlertDialog.Trigger>
+                <AlertDialog.Portal>
+                  <AlertDialog.Overlay className="bg-overlay fixed inset-0 z-60" />
+                  <AlertDialog.Content className="border-border bg-surface shadow-popover fixed top-1/2 left-1/2 z-60 grid max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-1/2 gap-4 overflow-y-auto rounded-xl border p-5">
+                    <div className="grid gap-1.5">
+                      <AlertDialog.Title className="text-fg text-lg font-semibold">
+                        Self-registration is under development
+                      </AlertDialog.Title>
+                      <AlertDialog.Description className="text-fg-muted text-sm">
+                        Online job-seeker registration isn&apos;t available yet. To create your
+                        applicant account, please visit your nearest Saylani branch — our staff will
+                        register you there. If you already have an account, you can sign in.
+                      </AlertDialog.Description>
+                    </div>
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                      <AlertDialog.Cancel asChild>
+                        <Button variant="secondary">Close</Button>
+                      </AlertDialog.Cancel>
+                      <Button variant="primary" asChild>
+                        <NextLink href="/login?role=applicant">Sign in</NextLink>
+                      </Button>
+                    </div>
+                  </AlertDialog.Content>
+                </AlertDialog.Portal>
+              </AlertDialog.Root>
               <NextLink href="/jobs" className="text-sm font-medium underline underline-offset-4">
                 Browse public jobs
               </NextLink>

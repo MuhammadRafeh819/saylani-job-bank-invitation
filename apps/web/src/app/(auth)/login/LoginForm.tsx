@@ -13,8 +13,8 @@ import {
 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, Checkbox, Input } from '@/components/atoms';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Button, Input } from '@/components/atoms';
 import { ErrorBanner, FormField, OTPInput, PhoneInput } from '@/components/molecules';
 import { ApiClientError, apiFetch, safeNextPath } from '@/lib/api/client';
 import { formatPkMobileDisplay } from '@/lib/format/phone';
@@ -27,8 +27,6 @@ interface SignedIn {
 interface TwoFactorRequired {
   kind: 'two_factor_required';
   methods: string[];
-  /** False only when the server could not resolve the account. */
-  trustDeviceAllowed: boolean;
 }
 interface TwoFactorSetupRequired {
   kind: 'two_factor_setup_required';
@@ -221,31 +219,21 @@ function PhoneSignIn({ next, onBack }: { next: string | null; onBack: () => void
 function AuthenticatorStep({
   onDone,
   onBack,
-  trustDeviceAllowed,
 }: {
   onDone: (result: SignedIn) => void;
   onBack: () => void;
-  trustDeviceAllowed: boolean;
 }) {
   const [useBackup, setUseBackup] = useState(false);
   const [code, setCode] = useState('');
   const [backupCode, setBackupCode] = useState('');
-  const [trustDevice, setTrustDevice] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  // The code field submits itself on the 6th digit. Keep the checkbox in a ref
-  // so that submit reads the box the user just ticked, not a stale render.
-  const trustRef = useRef(false);
-  trustRef.current = trustDeviceAllowed && trustDevice;
 
   const verify = async (value?: string) => {
     setPending(true);
     setError(null);
     try {
-      const trust = trustRef.current;
-      const body = useBackup
-        ? { backupCode: backupCode.trim(), trustDevice: trust }
-        : { code: value ?? code, trustDevice: trust };
+      const body = useBackup ? { backupCode: backupCode.trim() } : { code: value ?? code };
       const { data } = await apiFetch<SignedIn>('/api/v1/auth/2fa/verify', {
         method: 'POST',
         body,
@@ -272,21 +260,6 @@ function AuthenticatorStep({
           ? 'Enter one of your saved backup codes.'
           : 'Open your authenticator app and enter the 6-digit code for Saylani Job Bank.'}
       </div>
-      <Checkbox
-        label="Trust this device for 30 days"
-        checked={trustDevice}
-        onCheckedChange={(v) => {
-          const next = v === true;
-          trustRef.current = trustDeviceAllowed && next;
-          setTrustDevice(next);
-        }}
-        disabled={!trustDeviceAllowed}
-        description={
-          trustDeviceAllowed
-            ? undefined
-            : 'Required for your role: you will enter a code on every sign-in, so this device cannot be remembered.'
-        }
-      />
       {useBackup ? (
         <FormField label="Backup code" required>
           <Input
@@ -343,17 +316,10 @@ function StaffSignIn({ next, onBack }: { next: string | null; onBack: () => void
   const [showPw, setShowPw] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [trustDeviceAllowed, setTrustDeviceAllowed] = useState(true);
   const [setupToken, setSetupToken] = useState<string | null>(null);
 
   if (mode === 'two_factor')
-    return (
-      <AuthenticatorStep
-        onDone={finish}
-        onBack={() => setMode('password')}
-        trustDeviceAllowed={trustDeviceAllowed}
-      />
-    );
+    return <AuthenticatorStep onDone={finish} onBack={() => setMode('password')} />;
   if (mode === 'two_factor_setup' && setupToken)
     return (
       <div className="grid gap-4">
@@ -387,7 +353,6 @@ function StaffSignIn({ next, onBack }: { next: string | null; onBack: () => void
       if (data.kind === 'two_factor_required') {
         setPassword('');
         setPending(false);
-        setTrustDeviceAllowed(data.trustDeviceAllowed);
         setMode('two_factor');
         return;
       }

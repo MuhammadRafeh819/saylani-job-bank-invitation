@@ -265,7 +265,16 @@ export async function listJobApplicantReferrals(
     throw new NotFoundError('Job', jobId);
   }
 
-  await assertCityAccess(actor, job.branchId, { entityType: 'job', entityId: job.id });
+  // 2026-12-02: a pure employer has no branch assignment (branchIds is
+  // empty — see the seeded employer@jobbank.local), so a city check here
+  // threw ScopeViolationError on their OWN job's detail page and the
+  // whole page crashed with "Something went wrong". The company check
+  // above already proves this is their own job, so skip the city check
+  // for pure employers. Staff / branch-admin / verifier actors still
+  // go through it.
+  if (!isPureEmployer(actor)) {
+    await assertCityAccess(actor, job.branchId, { entityType: 'job', entityId: job.id });
+  }
   const rows = await db
     .select()
     .from(jar)

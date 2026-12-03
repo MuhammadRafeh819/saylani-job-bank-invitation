@@ -1,5 +1,6 @@
 import {
   ageOn,
+  assistedAddressSchema,
   certificationsSchema,
   computeCompleteness,
   educationSchema,
@@ -10,6 +11,7 @@ import {
   pkPhoneSchema,
   preferencesSchema,
   registerApplicantSchema,
+  staffRegisterApplicantSchema,
   updatePersonalSchema,
   type ProfileFacts,
 } from '@jobbank/shared';
@@ -286,5 +288,61 @@ describe('phone schemas (M21)', () => {
     expect(pkMobileSchema.parse('+923991234567')).toBe('+923991234567');
     expect(pkMobileSchema.parse('03702123231')).toBe('+923702123231');
     expect(pkMobileSchema.parse('03451234567')).toBe('+923451234567');
+  });
+});
+
+describe('staff registration address (2026-12-02)', () => {
+  // The staff form marks Address * and City * required, but an empty
+  // address used to register anyway: the address line was optional and
+  // the whole address object was optional in the staff schema.
+  const validRegistration = {
+    branchId: '00000000-0000-4000-8000-000000000001',
+    fullName: 'Assisted Applicant',
+    fatherName: 'Applicant Father',
+    cnic: '4210112345671',
+    dateOfBirth: '1998-04-12',
+    gender: 'FEMALE' as const,
+    phone: '+923001234567',
+    email: '',
+    address: {
+      addressLine: 'House 12, Block 13-D',
+      cityCode: 'KARACHI',
+      areaCode: null,
+      location: null,
+    },
+  };
+
+  it('rejects an empty residential address line', () => {
+    expect(
+      assistedAddressSchema.safeParse({
+        location: null,
+        addressLine: '',
+        cityCode: 'KARACHI',
+        areaCode: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      assistedAddressSchema.safeParse({
+        location: null,
+        addressLine: 'House 12, Block 13-D',
+        cityCode: 'KARACHI',
+        areaCode: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a staff registration with no address at all', () => {
+    const { address: _omitted, ...withoutAddress } = validRegistration;
+    expect(staffRegisterApplicantSchema.safeParse(withoutAddress).success).toBe(false);
+    expect(staffRegisterApplicantSchema.safeParse(validRegistration).success).toBe(true);
+  });
+
+  it('rejects a staff registration with an empty address line', () => {
+    expect(
+      staffRegisterApplicantSchema.safeParse({
+        ...validRegistration,
+        address: { ...validRegistration.address, addressLine: '' },
+      }).success,
+    ).toBe(false);
   });
 });

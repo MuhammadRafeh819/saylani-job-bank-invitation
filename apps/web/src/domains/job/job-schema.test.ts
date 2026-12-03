@@ -6,6 +6,7 @@ import {
   jobLocationSchema,
   jobRequirementsSchema,
   jobSkillsSchema,
+  suggestMasterDataCode,
   updateJobSchema,
 } from '@jobbank/shared';
 import { jobMachine, publishReadinessIssues } from './machine';
@@ -248,6 +249,28 @@ describe('job schemas', () => {
         ],
       }).success,
     ).toBe(true);
+  });
+
+  // 2026-12-02: skills are manual free text — "React" / "Next.js" are
+  // not in the seeded master-data list, yet the job must save. The
+  // schema accepts any typed value; saveJobSkills normalises it to a
+  // master-data code and auto-creates the SKILL entry.
+  it('job skills accept free-text skills not in the seeded list', () => {
+    expect(
+      jobSkillsSchema.safeParse({
+        skills: [
+          { skillCode: 'React', required: false, minLevel: 'INTERMEDIATE' },
+          { skillCode: 'Next.js', required: false, minLevel: 'BEGINNER' },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('free-text skills normalise to master-data codes', () => {
+    expect(suggestMasterDataCode('React')).toBe('REACT');
+    expect(suggestMasterDataCode('Next.js')).toBe('NEXT_JS');
+    expect(suggestMasterDataCode('MS Excel')).toBe('MS_EXCEL');
+    expect(suggestMasterDataCode('react')).toBe('REACT');
   });
 });
 

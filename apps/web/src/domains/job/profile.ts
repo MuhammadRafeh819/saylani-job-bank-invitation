@@ -3,6 +3,7 @@ import {
   deriveMedicalCoverage,
   EXPERIENCE_LEVEL_MIN_MONTHS,
   experienceLevelToMinYears,
+  suggestMasterDataCode,
   type CreateJobInput,
   type JobLocationInput,
   type JobRequirementsInput,
@@ -531,24 +532,59 @@ export async function saveJobSkills(
   // 2026-11-12: the company may change the skills of its own job in any
   // editable status — the old §3 staff-only skills rule was lifted.
   return runCommand(ctx, async ({ tx, audit }) => {
-    // H13: skill codes must be real, active master-data codes. No
-    // auto-upsert — round 1 removed it for applicants, stay consistent.
-    if (input.skills.length > 0) {
+    // Skills are manual free text (2026-12-02): any skill can be typed,
+    // e.g. "React" / "Next.js". Normalise each typed value to a
+    // master-data code ("Next.js" → NEXT_JS) and auto-create the SKILL
+    // entry if it does not exist yet, so the job can be saved. Existing
+    // entries are left untouched (onConflictDoNothing), so a Super
+    // Admin's label for a code survives. The assert below then still
+    // rejects a code that was deactivated.
+    const normalized = input.skills.map((s) => ({
+      skillCode: suggestMasterDataCode(s.skillCode),
+      label: s.skillCode.trim(),
+      required: s.required ?? true,
+      minLevel: s.minLevel ?? 'BEGINNER',
+    }));
+    const empty = normalized.findIndex((s) => !s.skillCode);
+    if (empty >= 0) {
+      throw new ValidationError([
+        { path: `skills[${empty}].skillCode`, message: 'Enter a valid skill' },
+      ]);
+    }
+    // "React" and "react" normalise to the same code — reject the pair
+    // here instead of failing on the job-skills primary key.
+    if (new Set(normalized.map((s) => s.skillCode)).size !== normalized.length) {
+      throw new ValidationError([{ path: 'skills', message: 'Each skill only once' }]);
+    }
+    if (normalized.length > 0) {
+      await tx
+        .insert(schema.masterData)
+        .values(
+          normalized.map((s) => ({
+            type: 'SKILL' as const,
+            code: s.skillCode,
+            label: s.label,
+            meta: {},
+          })),
+        )
+        .onConflictDoNothing({
+          target: [schema.masterData.type, schema.masterData.code],
+        });
       await assertActiveMasterData(
         tx,
         'SKILL',
-        input.skills.map((s) => s.skillCode),
+        normalized.map((s) => s.skillCode),
         (index) => `skills[${index}].skillCode`,
       );
     }
     await tx.delete(js).where(eq(js.jobId, jobId));
-    if (input.skills.length > 0) {
+    if (normalized.length > 0) {
       await tx.insert(js).values(
-        input.skills.map((s) => ({
+        normalized.map((s) => ({
           jobId,
           skillCode: s.skillCode,
-          required: s.required ?? true,
-          minLevel: s.minLevel ?? 'BEGINNER',
+          required: s.required,
+          minLevel: s.minLevel,
         })),
       );
     }

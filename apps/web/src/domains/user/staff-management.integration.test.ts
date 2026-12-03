@@ -1,7 +1,7 @@
 import { schema } from '@jobbank/db';
 import { getSeedDevPassword } from '@jobbank/db/seed/dev-data';
 import { hashPassword } from 'better-auth/crypto';
-import { and, eq, like } from 'drizzle-orm';
+import { and, desc, eq, like } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as confirm2fa } from '@/app/api/v1/account/2fa/confirm/route';
 import { POST as disable2fa } from '@/app/api/v1/account/2fa/disable/route';
@@ -48,6 +48,11 @@ const branchId = async (code: string) =>
       .select({ id: schema.branches.id })
       .from(schema.branches)
       .where(eq(schema.branches.code, code))
+  )[0]!.id;
+
+const userIdByEmail = async (email: string) =>
+  (
+    await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email))
   )[0]!.id;
 
 function lastMailTo(email: string) {
@@ -1091,5 +1096,115 @@ describe('two-factor for Staff and Employer (extended 2026-11-15)', () => {
     expect(done.status).toBe(200);
     expect(done.body.data.kind).toBe('two_factor_setup_required');
     expect(done.body.data.setupToken?.startsWith('v1.')).toBe(true);
+  });
+});
+
+// ─── Super Admin creation — strict policy ──────────────────────────────
+// Exactly two ways to create a Super Admin: an existing Super Admin in the
+// app (invite or role grant), or direct database creation. Every other
+// path must refuse, and refusals are audited.
+
+describe('Super Admin creation — strict policy', () => {
+  it('Super Admin invites a Super Admin; the creation is audited with the creator', async () => {
+    const sa = await signInAdmin('superadmin@jobbank.local');
+    const saId = await userIdByEmail('superadmin@jobbank.local');
+    const email = uniqueEmail('superadmin');
+    const invited = await call(inviteRoute, '/api/v1/users', {
+      method: 'POST',
+      jar: sa,
+      headers: { 'idempotency-key': crypto.randomUUID() },
+      body: { name: 'Second Super Admin', email, role: 'SUPER_ADMIN', branchId: null },
+    });
+    expect(invited.status, JSON.stringify(invited.body)).toBe(201);
+    const newId = invited.body.data.user.id as string;
+    const [audit] = await db
+      .select()
+      .from(schema.auditLogs)
+      .where(eq(schema.auditLogs.action, 'user.super_admin_invite'))
+      .orderBy(desc(schema.auditLogs.occurredAt))
+      .limit(1);
+    expect(audit?.entityId).toBe(newId);
+    expect(audit?.actorUserId).toBe(saId);
+
+    // The invitee activates like any 2FA-required role: set a password,
+    // then enrol an authenticator before the account can be used.
+    const token = tokenFrom(lastMailTo(email).text);
+    const jar = new Jar();
+    const accepted = await call(acceptInvite, '/api/v1/auth/invitations/accept', {
+      method: 'POST',
+      body: { token, password: getSeedDevPassword() },
+      jar,
+    });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    expect(accepted.body.data.kind).toBe('two_factor_setup_required');
+  });
+
+  it('Branch Admin cannot invite or grant Super Admin; the denial is audited', async () => {
+    const ba = await signInAdmin('branchadmin.khi@jobbank.local');
+    const baId = await userIdByEmail('branchadmin.khi@jobbank.local');
+    const deniedInvite = await call(inviteRoute, '/api/v1/users', {
+      method: 'POST',
+      jar: ba,
+      headers: { 'idempotency-key': crypto.randomUUID() },
+      body: { name: 'Nope', email: uniqueEmail('nope'), role: 'SUPER_ADMIN', branchId: null },
+    });
+    expect(deniedInvite.status).toBe(403);
+
+    const person = await inviteAndActivate(ba, 'STAFF', KHI);
+    const deniedGrant = await call(grantRoleRoute, `/api/v1/users/${person.id}/roles`, {
+      method: 'POST',
+      jar: ba,
+      params: { id: person.id },
+      body: { role: 'SUPER_ADMIN', branchId: null },
+    });
+    expect(deniedGrant.status).toBe(403);
+
+    const denials = await db
+      .select()
+      .from(schema.auditLogs)
+      .where(
+        and(
+          eq(schema.auditLogs.action, 'user.super_admin_create_denied'),
+          eq(schema.auditLogs.actorUserId, baId),
+        ),
+      )
+      .orderBy(desc(schema.auditLogs.occurredAt))
+      .limit(2);
+    expect(denials).toHaveLength(2);
+    expect(denials.map((d) => d.entityId)).toContain(person.id);
+  });
+
+  it('Super Admin grants Super Admin to existing staff; the grant is audited', async () => {
+    const sa = await signInAdmin('superadmin@jobbank.local');
+    const saId = await userIdByEmail('superadmin@jobbank.local');
+    const person = await inviteAndActivate(sa, 'STAFF', KHI);
+    const granted = await call(grantRoleRoute, `/api/v1/users/${person.id}/roles`, {
+      method: 'POST',
+      jar: sa,
+      params: { id: person.id },
+      body: { role: 'SUPER_ADMIN', branchId: null },
+    });
+    expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+    expect(granted.body.data.roles.map((r: { role: string }) => r.role)).toContain('SUPER_ADMIN');
+    const [audit] = await db
+      .select()
+      .from(schema.auditLogs)
+      .where(eq(schema.auditLogs.action, 'user.super_admin_grant'))
+      .orderBy(desc(schema.auditLogs.occurredAt))
+      .limit(1);
+    expect(audit?.entityId).toBe(person.id);
+    expect(audit?.actorUserId).toBe(saId);
+  });
+
+  it('Super Admin cannot grant Super Admin to themselves', async () => {
+    const sa = await signInAdmin('superadmin@jobbank.local');
+    const saId = await userIdByEmail('superadmin@jobbank.local');
+    const self = await call(grantRoleRoute, `/api/v1/users/${saId}/roles`, {
+      method: 'POST',
+      jar: sa,
+      params: { id: saId },
+      body: { role: 'SUPER_ADMIN', branchId: null },
+    });
+    expect(self.status).toBe(403);
   });
 });

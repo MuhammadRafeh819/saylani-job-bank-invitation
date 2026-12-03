@@ -29,6 +29,7 @@
     "db:generate": "pnpm --filter @jobbank/db db:generate",
     "db:migrate": "pnpm --filter @jobbank/db db:migrate",
     "db:seed": "pnpm --filter @jobbank/db db:seed",
+    "db:create-super-admin": "pnpm --filter @jobbank/db db:create-super-admin",
     "db:studio": "pnpm --filter @jobbank/db db:studio",
     "matching:dev": "node scripts/matching-python.mjs dev",
     "matching:test": "node scripts/matching-python.mjs test",

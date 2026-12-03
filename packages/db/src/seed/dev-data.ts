@@ -181,41 +181,16 @@ export const devData: SeedStep = {
         );
       }
 
-      const initialSuperAdminPassword = process.env.INITIAL_SUPER_ADMIN_PASSWORD;
-      if (initialSuperAdminPassword) {
-        const password = await hashPassword(initialSuperAdminPassword);
-        const [superAdmin] = await tx
-          .insert(users)
-          .values({
-            email: 'rafehmengal@gmail.com',
-            name: 'Rafeh Super Admin',
-            emailVerified: true,
-            status: 'ACTIVE',
-          })
-          .onConflictDoUpdate({
-            target: users.email,
-            set: { name: 'Rafeh Super Admin', emailVerified: true, status: 'ACTIVE' },
-          })
-          .returning({ id: users.id });
-        await tx
-          .insert(accounts)
-          .values({
-            userId: superAdmin!.id,
-            providerId: 'credential',
-            accountId: superAdmin!.id,
-            password,
-          })
-          .onConflictDoUpdate({
-            target: [accounts.providerId, accounts.accountId],
-            set: { password },
-          });
-        await tx.delete(userRoles).where(eq(userRoles.userId, superAdmin!.id));
-        await tx.insert(userRoles).values({
-          userId: superAdmin!.id,
-          roleCode: 'SUPER_ADMIN',
-          branchId: null,
-        });
-      }
+      // Strict Super Admin policy: the seed must NOT create Super Admins
+      // beyond the dev account above (superadmin@jobbank.local). A previous
+      // block here created a second Super Admin from
+      // INITIAL_SUPER_ADMIN_PASSWORD and — on a re-seed — wiped that email's
+      // existing roles, reset its password and cleared its 2FA, silently
+      // converting whatever account held that email into a Super Admin
+      // (the same destructive pattern as the old create-admin script that
+      // converted a Staff account on 2026-11-12). Removed 2026-12-01.
+      // To create a real Super Admin, use an existing Super Admin in the
+      // app, or packages/db/src/scripts/create-super-admin.ts (direct DB).
 
       // A pre-VERIFIED company for the seeded employer, so local testing can go
       // straight to posting jobs (PRD rule 2: only verified companies post).

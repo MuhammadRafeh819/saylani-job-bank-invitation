@@ -1,6 +1,6 @@
 import 'server-only';
 import { verifyPassword } from 'better-auth/crypto';
-import { INTERNAL_ROLES, ROLE_LABELS, ROLES, type Role } from '@jobbank/shared';
+import { INTERNAL_ROLES, ROLE_LABELS, type Role } from '@jobbank/shared';
 import { schema } from '@jobbank/db';
 import { and, asc, count, eq, exists, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ import {
   sendInvitationEmail,
   voidAccountTokens,
 } from '@/domains/auth';
-import { runCommand, type RequestContext } from '@/domains/shared/audit';
+import { recordAudit, runCommand, type RequestContext } from '@/domains/shared/audit';
 import {
   ConflictError,
   ForbiddenError,
@@ -31,7 +31,7 @@ import { enforceRateLimit } from '@/domains/shared/rate-limit';
 import { isSuperAdmin, type Actor } from '@/domains/shared/scope';
 import { db, type DbExecutor } from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { canGrantRole, canManageUser, canSeeUser } from './policy';
+import { canCreateSuperAdmin, canGrantRole, canManageUser, canSeeUser } from './policy';
 
 type SignedIn = RequestContext & { actor: Actor };
 
@@ -51,12 +51,15 @@ export const inviteStaffSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.email().trim().toLowerCase().max(254),
   title: z.string().trim().max(80).nullable().optional(),
-  role: z.enum(ROLES),
+  // Staff invites only: EMPLOYER/APPLICANT self-register through their own
+  // flows and can never be granted here, so they are rejected at validation
+  // instead of only by the role check below.
+  role: z.enum(INTERNAL_ROLES as [Role, ...Role[]]),
   branchId: z.uuid().nullable(),
 });
 
 export const roleAssignmentSchema = z.object({
-  role: z.enum(ROLES),
+  role: z.enum(INTERNAL_ROLES as [Role, ...Role[]]),
   branchId: z.uuid().nullable(),
 });
 export const statusChangeSchema = z.object({
@@ -262,6 +265,35 @@ function assertAllowed(result: true | string): void {
   if (result !== true) throw new ForbiddenError(result);
 }
 
+/**
+ * Logs a refused Super Admin creation attempt to the append-only audit log.
+ * Best-effort: a logging failure must never turn a refusal into a different
+ * error, nor let the attempt through. The row carries the acting user, the
+ * attempted role and the reason; the target email is deliberately not
+ * stored — actor + target id are enough to investigate, and emails are PII.
+ */
+async function logDeniedSuperAdminAttempt(
+  ctx: SignedIn,
+  targetUserId: string | null,
+  reason: string,
+): Promise<void> {
+  try {
+    await recordAudit(ctx, {
+      action: 'user.super_admin_create_denied',
+      entityType: 'user',
+      entityId: targetUserId,
+      after: { attemptedRole: 'SUPER_ADMIN' },
+      reason,
+    });
+  } catch (err) {
+    logger.warn('failed to audit denied Super Admin creation attempt', {
+      actorUserId: ctx.actor.userId,
+      targetUserId,
+      err,
+    });
+  }
+}
+
 async function assertNotLastSuperAdmin(executor: DbExecutor, userId: string): Promise<void> {
   const [row] = await executor
     .select({ others: count() })
@@ -299,6 +331,17 @@ export async function inviteStaff(
   ctx: SignedIn,
   input: InviteStaffInput,
 ): Promise<{ user: StaffDetail; emailSent: boolean; inviteLink: string }> {
+  // Strict Super Admin policy: only an existing Super Admin may create one.
+  // The named check runs first so a refusal is audited as a Super Admin
+  // creation attempt; canGrantRole still enforces the branch rule
+  // (SUPER_ADMIN must have branchId null) as a second layer.
+  if (input.role === 'SUPER_ADMIN') {
+    const allowed = canCreateSuperAdmin(ctx.actor);
+    if (allowed !== true) {
+      await logDeniedSuperAdminAttempt(ctx, null, allowed);
+      throw new ForbiddenError(allowed);
+    }
+  }
   assertAllowed(canGrantRole(ctx.actor, input.role, input.branchId));
   // Audit 2026-11-11 (L-29): a compromised user:manage account could
   // mail-bomb an invitee indefinitely — 5 invites per actor + target
@@ -344,7 +387,11 @@ export async function inviteStaff(
       createdBy: ctx.actor.userId,
     });
     audit({
-      action: 'user.invite',
+      // A Super Admin creation gets its own audit action so it can be found
+      // without scanning every staff invite. The row's actor is the creating
+      // Super Admin and occurredAt is the creation timestamp; userRoles also
+      // stores that actor in grantedBy.
+      action: input.role === 'SUPER_ADMIN' ? 'user.super_admin_invite' : 'user.invite',
       entityType: 'user',
       entityId: user!.id,
       branchId: input.branchId,
@@ -466,8 +513,22 @@ export async function grantRole(
   userId: string,
   input: z.infer<typeof roleAssignmentSchema>,
 ): Promise<StaffDetail> {
+  // Strict Super Admin policy: only an existing Super Admin may grant the
+  // role, and never to themselves (self-elevation is refused and audited).
+  if (input.role === 'SUPER_ADMIN') {
+    const allowed = canCreateSuperAdmin(ctx.actor);
+    if (allowed !== true) {
+      await logDeniedSuperAdminAttempt(ctx, userId, allowed);
+      throw new ForbiddenError(allowed);
+    }
+  }
   assertAllowed(canGrantRole(ctx.actor, input.role, input.branchId));
-  if (userId === ctx.actor.userId) throw new ForbiddenError('You cannot change your own roles');
+  if (userId === ctx.actor.userId) {
+    if (input.role === 'SUPER_ADMIN') {
+      await logDeniedSuperAdminAttempt(ctx, userId, 'You cannot change your own roles');
+    }
+    throw new ForbiddenError('You cannot change your own roles');
+  }
   await runCommand(ctx, async ({ tx, audit }) => {
     const { assignments } = await loadTarget(tx, ctx.actor, userId);
     // Seeing a user is not managing them: a Branch Admin may only grant roles
@@ -486,7 +547,8 @@ export async function grantRole(
       .returning({ id: ur.id });
     if (inserted.length === 0) throw new ConflictError('This person already has that role');
     audit({
-      action: 'user.role_grant',
+      // As with invites: granting SUPER_ADMIN gets its own audit action.
+      action: input.role === 'SUPER_ADMIN' ? 'user.super_admin_grant' : 'user.role_grant',
       entityType: 'user',
       entityId: userId,
       branchId: input.branchId,

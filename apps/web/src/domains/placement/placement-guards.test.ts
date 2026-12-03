@@ -185,7 +185,7 @@ describe('0052 interview outcome state machine', () => {
     );
   });
 
-  it('staff can still refer a shortlisted candidate (unchanged)', () => {
+  it('a shortlisted candidate can be referred (state machine allows REFER)', () => {
     expect(transition('SHORTLISTED', 'REFER')).toBe('FORWARDED');
     expect(transition('INTERVIEW_SCHEDULED', 'REFER')).toBe('FORWARDED');
   });
@@ -217,7 +217,12 @@ describe('0052 pass-only referral guard (pure helpers)', () => {
     expect(referableStatusesFor(interviewer)).toEqual(['INTERVIEW_PASSED']);
   });
 
-  it('staff and branch admins keep their existing referable range, plus PASSED', () => {
+  it('branch admins keep their existing referable range, plus PASSED', () => {
+    // 2026-12-03: staff lost 'match_case:refer' (referring is the
+    // interviewer's job), so the helper's staff range below is unreachable
+    // in production — the permission gate in referApplicantToEmployer
+    // throws first. The helper itself is permission-agnostic, so its
+    // output for a staff actor is unchanged.
     expect(isInterviewerOnlyReferrer(staff)).toBe(false);
     expect(isInterviewerOnlyReferrer(branchAdmin)).toBe(false);
     expect(referableStatusesFor(staff)).toEqual([

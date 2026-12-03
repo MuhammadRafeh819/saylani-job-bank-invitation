@@ -38,7 +38,8 @@ describe('permission matrix encodes the PRD rules', () => {
     expect(ROLE_PERMISSIONS.SUPER_ADMIN).not.toContain('job:manage');
     expect(ROLE_PERMISSIONS.VERIFIER).toContain('job:read');
     // A verifier creates companies and jobs, but never refers candidates or
-    // suspends companies — those stay with staff and branch admins.
+    // suspends companies — referring stays with branch admins and the
+    // interviewer scheduler (passed candidates only), not staff.
     expect(ROLE_PERMISSIONS.VERIFIER).not.toContain('job:refer');
     expect(ROLE_PERMISSIONS.VERIFIER).not.toContain('company:suspend');
   });
@@ -77,14 +78,17 @@ describe('permission matrix encodes the PRD rules', () => {
     expect(holders('restriction:lift')).toEqual(['SUPER_ADMIN']);
   });
 
-  it('Job Bank staff, branch admins and interview schedulers run Job Bank interviews', () => {
-    // 0052 — Option B: the interviewer also refers, but only candidates he
-    // passed (enforced in referApplicantToEmployer, not by this list alone).
-    expect(holders('match_case:refer')).toEqual(['BRANCH_ADMIN', 'INTERVIEWER_SCHEDULER', 'STAFF']);
+  it('Branch admins and interview schedulers run Job Bank interviews; staff only record outcomes', () => {
+    // 2026-12-03: staff no longer schedule interviews or refer candidates —
+    // both are the interviewer's job (Option B, 0052). Staff shortlist and
+    // hand over; they keep 'interview:record_outcome' for interviews the
+    // interviewer scheduled. 0052 — Option B: the interviewer also refers,
+    // but only candidates he passed (enforced in referApplicantToEmployer,
+    // not by this list alone).
+    expect(holders('match_case:refer')).toEqual(['BRANCH_ADMIN', 'INTERVIEWER_SCHEDULER']);
     expect(holders('interview:schedule_jobbank')).toEqual([
       'BRANCH_ADMIN',
       'INTERVIEWER_SCHEDULER',
-      'STAFF',
     ]);
     expect(holders('interview:record_outcome')).toEqual([
       'BRANCH_ADMIN',
@@ -126,7 +130,13 @@ describe('permission matrix encodes the PRD rules', () => {
 
   it('combines permissions across roles and picks the most senior home page', () => {
     expect(permissionsFor(['BRANCH_ADMIN', 'STAFF']).has('company:verify')).toBe(true);
-    expect(permissionsFor(['VERIFIER', 'STAFF']).has('match_case:refer')).toBe(true);
+    expect(permissionsFor(['VERIFIER', 'BRANCH_ADMIN']).has('match_case:refer')).toBe(true);
+    // 2026-12-03: staff alone hold no schedule/candidate-refer
+    // permissions — but they KEEP 'job:refer' (refer a job to an
+    // applicant), so the "Matched jobs" section stays for staff.
+    expect(permissionsFor(['STAFF']).has('match_case:refer')).toBe(false);
+    expect(permissionsFor(['STAFF']).has('interview:schedule_jobbank')).toBe(false);
+    expect(permissionsFor(['STAFF']).has('job:refer')).toBe(true);
     expect(homePathFor(['STAFF', 'BRANCH_ADMIN'])).toBe('/branch-admin');
     expect(homePathFor(['APPLICANT'])).toBe('/applicant');
     expect(homePathFor([])).toBe('/');

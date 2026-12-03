@@ -1,9 +1,7 @@
 'use client';
 
-import { ChevronDown, Menu, Search, Command } from 'lucide-react';
+import { ChevronDown, Menu } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Button } from '@/components/atoms/Button';
 import { Select } from '@/components/atoms/Select';
@@ -19,27 +17,9 @@ export function TopBar({
   userMenuItems = [],
   actions,
   notificationsHref,
-  searchHref,
   role = null,
   className,
 }: TopBarProps) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [search, setSearch] = useState('');
-
-  // Mirror the URL ?q= into the box so the header search stays in sync with
-  // the list-page filters (clearing the list search also clears the header).
-  const urlQ = searchParams.get('q') ?? '';
-  useEffect(() => {
-    setSearch(urlQ);
-  }, [urlQ]);
-
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!searchHref || !search.trim()) return;
-    router.push(`${searchHref}?q=${encodeURIComponent(search.trim())}`);
-  };
-
   return (
     <header
       className={cn(
@@ -60,46 +40,10 @@ export function TopBar({
         </Button>
       )}
 
-      {/* Search bar — left-anchored */}
-      <div className="hidden w-full max-w-xs md:flex">
-        <form role="search" className="relative w-full" onSubmit={submitSearch}>
-          <label className="sr-only" htmlFor="topbar-search">
-            Search
-          </label>
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            style={{ color: 'var(--fg-muted)' }}
-            aria-hidden="true"
-          />
-          <input
-            id="topbar-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={
-              role === 'VERIFIER'
-                ? 'Search companies…'
-                : role === 'BRANCH_ADMIN'
-                  ? 'Search applicants…'
-                  : 'Search…'
-            }
-            className="w-full rounded-xl border py-2 pr-10 pl-9 text-sm transition-colors outline-none focus:ring-2"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface-muted)',
-              color: 'var(--fg)',
-            }}
-          />
-          <span
-            className="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-0.5 rounded px-1 py-0.5 font-mono text-xs"
-            style={{ background: 'var(--surface-sunken)', color: 'var(--fg-muted)' }}
-            aria-hidden="true"
-          >
-            <Command className="size-3" />K
-          </span>
-        </form>
-      </div>
-
+      {/* 2026-12-03: the header search box was removed for all roles — it
+          was not in the PRD and was not a universal search, just a shortcut
+          that pushed one list page's ?q= filter. List pages keep their own
+          search/filters (e.g. ApplicantsTable). */}
       {/* Spacer pushes right-side items to the end */}
       <div className="flex-1" />
 

@@ -30,8 +30,6 @@ export interface TopBarProps {
   actions?: ReactNode;
   /** Path for the bell's "View all" link; defaults to /notifications. */
   notificationsHref?: string;
-  /** Base path for top-bar search results. */
-  searchHref?: string;
   /** Signed-in role — used to deep-link notifications. */
   role?: Role | null;
   className?: string;

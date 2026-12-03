@@ -9,10 +9,8 @@ import {
   Briefcase,
   Gauge,
   ListTree,
-  Phone,
   SlidersHorizontal,
   TrendingUp,
-  Send,
   UserRound,
   Users,
   type LucideIcon,
@@ -71,11 +69,15 @@ export function navigationFor(
             overview,
             { href: '/branch-admin/companies', label: 'Companies', icon: Building2 },
             { href: '/branch-admin/applicants', label: 'Applicants', icon: Contact },
-            { href: '/branch-admin/calls', label: 'Calls', icon: Phone },
-            { href: '/branch-admin/applications', label: 'Applications to review', icon: FileText },
             { href: '/branch-admin/jobs', label: 'Jobs', icon: Briefcase },
             { href: '/branch-admin/staff', label: 'Staff', icon: Users },
             { href: '/branch-admin/settings', label: 'Branch settings', icon: SlidersHorizontal },
+            // 2026-12-03: 'Applications to review' removed from the branch
+            // admin sidebar too — same as staff. The page still exists at
+            // its URL and the in-card review action on the applicant page
+            // is untouched. 'Calls' was removed the same day: the sidebar
+            // entry AND the /branch-admin/calls page are gone (the shared
+            // CallListPage stays — the staff calls page still uses it).
           ],
         },
       ];
@@ -95,9 +97,13 @@ export function navigationFor(
           items: [
             overview,
             { href: '/staff/applicants', label: 'Applicants', icon: Contact },
-            { href: '/staff/applications', label: 'Applications to review', icon: FileText },
             { href: '/staff/jobs', label: 'Jobs', icon: Briefcase },
-            { href: '/staff/referrals', label: 'Referrals', icon: Send },
+            // 2026-12-03: 'Applications to review' and 'Referrals' were
+            // removed from the staff sidebar — reviewing is reached from
+            // the applicant page, and scheduling/referring are the
+            // interviewer's job (Option B, 0052), not staff's. The pages
+            // still exist at their URLs; only the nav entries are gone.
+            // Branch Admin keeps its own 'Applications to review'.
           ],
         },
       ];

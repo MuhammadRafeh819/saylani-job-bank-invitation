@@ -137,11 +137,19 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     /** Staff post jobs for verified companies in their city scope (entry
         points workstream): staffCreateJob still enforces VERIFIED + scope. */
     'job:manage',
+    /** 2026-12-03: scheduling Job Bank interviews and referring candidates
+        to employers are the interviewer's job (Option B, 0052) — staff
+        shortlists and hands over. Staff lose 'match_case:refer' (candidate
+        → employer) and 'interview:schedule_jobbank', so the Schedule /
+        Refer-to-employer buttons disappear for staff (driven by `can` in
+        applicant/staff.ts) and the API refuses them too. Staff KEEP
+        'job:refer' (job → applicant): the "Matched jobs — refer by AI
+        ranking" section and the "Referred jobs" list stay for staff, and
+        the job page keeps its refer-a-job panel. Branch Admin and
+        Interviewer Scheduler keep all three. */
     'job:refer',
     'match_case:read',
     'match_case:manage',
-    'match_case:refer',
-    'interview:schedule_jobbank',
     'interview:record_outcome',
     'placement:manage',
     'blacklist:request',

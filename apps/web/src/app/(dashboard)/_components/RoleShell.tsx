@@ -139,20 +139,6 @@ export function RoleShell({
         user: { name: user.name, role: ROLE_LABELS[role] },
         role,
         notificationsHref: role === 'APPLICANT' ? '/applicant/notifications' : '/notifications',
-        searchHref:
-          role === 'STAFF'
-            ? '/staff/applicants'
-            : role === 'BRANCH_ADMIN'
-              ? '/branch-admin/applicants'
-              : role === 'SUPER_ADMIN'
-                ? '/super-admin/applicants'
-                : role === 'INTERVIEWER_SCHEDULER'
-                  ? '/interviewer-scheduler/applicants'
-                  : role === 'VERIFIER'
-                    ? '/verifier/companies'
-                    : role === 'EMPLOYER'
-                      ? '/employer/jobs'
-                      : undefined,
         userMenuItems: [
           ...(showSecurity
             ? [

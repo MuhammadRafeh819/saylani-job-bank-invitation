@@ -4,13 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopBar } from './TopBar';
 
 const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }));
-const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
 vi.mock('@/lib/api/client', () => ({ apiFetch: apiFetchMock }));
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock, refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
+// TopBar itself no longer uses next/navigation (the header search box was
+// removed 2026-12-03), but NotificationBell inside it still uses useRouter.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 describe('TopBar account menu', () => {
   beforeEach(() => {
@@ -35,33 +33,15 @@ describe('TopBar account menu', () => {
     expect(trigger).toHaveAttribute('aria-controls', menu.id);
   });
 
-  it('pushes the employer jobs search when staff-enter is submitted', async () => {
-    const user = userEvent.setup();
+  it('renders no header search box (removed 2026-12-03 — not in the PRD, not a universal search)', () => {
     render(
       <TopBar
-        user={{ name: 'Ayesha Employer', role: 'Employer' }}
-        searchHref="/employer/jobs"
-        role="EMPLOYER"
+        user={{ name: 'Bilal Branch Admin', role: 'Branch Admin' }}
+        role="BRANCH_ADMIN"
         userMenuItems={[{ label: 'Sign out', onSelect: vi.fn() }]}
       />,
     );
-
-    await user.type(screen.getByLabelText('Search'), 'hamza');
-    await user.keyboard('{Enter}');
-
-    expect(pushMock).toHaveBeenCalledWith('/employer/jobs?q=hamza');
-  });
-
-  it('labels verifier header search as company search', () => {
-    render(
-      <TopBar
-        user={{ name: 'Ayesha Verifier', role: 'Verification Officer' }}
-        searchHref="/verifier/companies"
-        role="VERIFIER"
-        userMenuItems={[{ label: 'Sign out', onSelect: vi.fn() }]}
-      />,
-    );
-
-    expect(screen.getByPlaceholderText('Search companies…')).toBeInTheDocument();
+    expect(screen.queryByRole('search')).toBeNull();
+    expect(screen.queryByPlaceholderText(/search/i)).toBeNull();
   });
 });

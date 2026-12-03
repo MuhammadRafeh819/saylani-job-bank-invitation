@@ -64,7 +64,8 @@ const ROLE_ACTIONS: Record<
   BRANCH_ADMIN: {
     action1: { label: 'View Applicants', href: '/branch-admin/applicants' },
     action2: { label: 'Add Staff', href: '/branch-admin/staff' },
-    action3: { label: 'Review Applications', href: '/branch-admin/applications' },
+    // 2026-12-03: no 'Review Applications' card — the review queue left
+    // the branch admin sidebar too (see navigation.ts).
   },
   VERIFIER: {
     action1: { label: 'View Companies', href: '/verifier/companies' },
@@ -73,7 +74,8 @@ const ROLE_ACTIONS: Record<
   STAFF: {
     action1: { label: 'View Applicants', href: '/staff/applicants' },
     action2: { label: 'Open Jobs', href: '/staff/jobs' },
-    action3: { label: 'Review Applications', href: '/staff/applications' },
+    // 2026-12-03: no 'Review Applications' card — the review queue left
+    // the staff sidebar too (see navigation.ts).
   },
   INTERVIEWER_SCHEDULER: {
     action1: { label: 'View Interviews', href: '/interviewer-scheduler/interviews' },

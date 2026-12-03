@@ -1,7 +1,5 @@
 import { requireRole } from '@/domains/auth';
 import { getJobDetail, listJobApplicantReferrals, listReferrableApplicants } from '@/domains/job';
-import { listReferredCandidatesForJob } from '@/domains/placement';
-import { ReferApplicantToEmployerPanel } from '../../../_components/jobs/ReferApplicantToEmployerPanel';
 import { ReferJobToApplicantPanel } from '../../../_components/jobs/ReferJobToApplicantPanel';
 import { masterDataLabels } from '@/domains/settings';
 import { NotFoundError, ScopeViolationError } from '@/domains/shared/errors';
@@ -142,11 +140,10 @@ export default async function StaffJobDetailPage({ params }: { params: Promise<{
   const { id } = await params;
 
   try {
-    const [job, applicantReferrals, referrableApplicants, candidateReferrals] = await Promise.all([
+    const [job, applicantReferrals, referrableApplicants] = await Promise.all([
       getJobDetail(actor, id),
       listJobApplicantReferrals(actor, id),
       listReferrableApplicants(actor),
-      listReferredCandidatesForJob(actor, id),
     ]);
     const pill = STATUS_BADGE[job.status];
 
@@ -209,33 +206,25 @@ export default async function StaffJobDetailPage({ params }: { params: Promise<{
           </header>
         </div>
 
-        {/* Audit 2026-11-10 (M20): the refer panels used to render on every
+        {/* 2026-12-03: the ReferApplicantToEmployerPanel was removed from
+            the staff job page — referring a candidate to the employer is
+            the interviewer's job (Option B, 0052). The refer-a-job panel
+            stays: staff keep 'job:refer' (job → applicant), and the
+            "Matched jobs" / "Referred jobs" sections on the applicant page
+            stay too. The branch-admin job page keeps both panels. */}
+        {/* Audit 2026-11-10 (M20): the refer panel used to render on every
             job, and staff only learned a DRAFT/CLOSED job cannot be referred
-            from the server error after submitting. Show them only while the
+            from the server error after submitting. Show it only while the
             job is OPEN. */}
         {job.status === 'OPEN' ? (
-          <>
-            <ReferJobToApplicantPanel
-              jobId={job.id}
-              targets={referrableApplicants.map((t) => ({
-                value: t.id,
-                label:
-                  t.identityStatus === 'UNVERIFIED' ? `${t.fullName} (unverified)` : t.fullName,
-              }))}
-              initialReferrals={applicantReferrals}
-            />
-
-            <ReferApplicantToEmployerPanel
-              jobId={job.id}
-              jobTitle={job.title}
-              targets={referrableApplicants.map((t) => ({
-                value: t.id,
-                label:
-                  t.identityStatus === 'UNVERIFIED' ? `${t.fullName} (unverified)` : t.fullName,
-              }))}
-              initialReferrals={candidateReferrals}
-            />
-          </>
+          <ReferJobToApplicantPanel
+            jobId={job.id}
+            targets={referrableApplicants.map((t) => ({
+              value: t.id,
+              label: t.identityStatus === 'UNVERIFIED' ? `${t.fullName} (unverified)` : t.fullName,
+            }))}
+            initialReferrals={applicantReferrals}
+          />
         ) : (
           <p className="text-fg-muted text-sm">
             Referring opens when the job is published — this job is{' '}

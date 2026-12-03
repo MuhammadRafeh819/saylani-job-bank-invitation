@@ -329,6 +329,13 @@ export type ApplicantLocationInput = z.infer<typeof applicantLocationSchema>;
  */
 export const assistedAddressSchema = applicantLocationSchema.extend({
   location: pakistanPointSchema.nullable(),
+  // 2026-12-02: the staff form marks Address * required, but the old
+  // schema let an empty addressLine through as null — so an applicant
+  // registered with no residential address at all. Staff-assisted
+  // addresses now require a real address line. The applicant's own
+  // location step (applicantLocationSchema) is untouched: its address
+  // line stays optional there.
+  addressLine: z.string().trim().min(3, 'Enter the residential address').max(300),
 });
 export type AssistedAddressInput = z.infer<typeof assistedAddressSchema>;
 
@@ -506,7 +513,12 @@ export const staffRegisterApplicantSchema = registerApplicantSchema.extend({
    * a token and a completed token always has its applicant.
    */
   tokenId: z.uuid().optional(),
-  address: assistedAddressSchema.optional(),
+  // 2026-12-02: the whole address used to be optional here, so leaving
+  // Address and City blank registered the applicant anyway (the UI
+  // marks both * required). The address is now required — an empty
+  // cityCode already fails masterDataCodeSchema, and an empty
+  // addressLine now fails assistedAddressSchema above.
+  address: assistedAddressSchema,
   /** Permanent home address (section 5). Same fields as the current address, no map pin. */
   permanentAddress: z
     .object({

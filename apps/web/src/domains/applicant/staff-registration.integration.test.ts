@@ -235,11 +235,13 @@ describe('staff-assisted applicant registration', () => {
     expect(rejected.status).toBe(422);
   });
 
-  it('rejects unsupported Pakistani mobile allocation prefixes', async () => {
+  // No prefix allowlist any more (2026-12-02): any 3xx prefix is
+  // accepted, so this now checks a landline is still rejected.
+  it('rejects a landline number for staff registration', async () => {
     const admin = await signInAdmin('superadmin@jobbank.local');
     const rejected = await call(registerForStaff, '/api/v1/applicants/staff-register', {
       method: 'POST',
-      body: { ...registration(khi), phone: '+923991234567' },
+      body: { ...registration(khi), phone: '+922134567890' },
       jar: admin,
       headers: { 'idempotency-key': idempotencyKey() },
     });

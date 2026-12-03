@@ -279,11 +279,12 @@ describe('phone schemas (M21)', () => {
     expect(pkMobileSchema.safeParse('0213456789').success).toBe(false);
   });
 
-  // Audit 2026-11-11 (L-03): a valid 3xx shape with an unallocated
-  // prefix (0399) is rejected by the schema, like the input and domains.
-  it('rejects a valid-shaped number with an unallocated prefix', () => {
-    expect(pkMobileSchema.safeParse('03991234567').success).toBe(false);
-    expect(pkMobileSchema.safeParse('+923991234567').success).toBe(false);
+  // No prefix allowlist any more (2026-12-02): any 3xx prefix is
+  // accepted as long as the number is 10 digits starting with 3.
+  it('accepts any 3xx prefix, including previously unlisted ones', () => {
+    expect(pkMobileSchema.parse('03991234567')).toBe('+923991234567');
+    expect(pkMobileSchema.parse('+923991234567')).toBe('+923991234567');
+    expect(pkMobileSchema.parse('03702123231')).toBe('+923702123231');
     expect(pkMobileSchema.parse('03451234567')).toBe('+923451234567');
   });
 });

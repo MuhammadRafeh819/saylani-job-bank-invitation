@@ -31,8 +31,8 @@ export function PhoneInput({
         const next = toNationalMobileDigits(event.target.value);
         setInternal(next);
         const e164 = normalizePkMobile(next);
-        // Audit 2026-11-11 (L-03): only emit E.164 for allowlisted
-        // prefixes — any other 3xx shape is rejected by the server.
+        // No prefix allowlist any more (2026-12-02): any 3xx shape
+        // with 10 digits starting with 3 is valid.
         const supported = e164 !== null && isSupportedPkMobile(e164);
         onChange?.({ e164: supported ? e164 : null, national: next, valid: supported });
       }}

@@ -119,8 +119,13 @@ function SectionHeading({
   title: string;
   description?: string;
 }) {
+  // col-span-full (1 / -1) spans the full row without creating an implicit
+  // second column. The old sm:col-span-2 did: in the single-column sections
+  // (Education, Experience, Skills, Languages, Certificates, Preferences)
+  // it created an implicit column at >=640px, so repeatable cards
+  // auto-placed two-across and overflowed over each other.
   return (
-    <div className="flex items-start gap-3 sm:col-span-2">
+    <div className="col-span-full flex items-start gap-3">
       <span
         aria-hidden="true"
         className="bg-primary-soft text-primary-soft-fg flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
@@ -968,7 +973,7 @@ export function StaffRegisterApplicantForm({
                     }
                   />
                 </FormField>
-                <div className="flex items-end justify-between">
+                <div className="flex flex-wrap items-end justify-between gap-2">
                   <Checkbox
                     label="Still studying"
                     checked={item.isCurrent}
@@ -1144,7 +1149,7 @@ export function StaffRegisterApplicantForm({
                       }
                     />
                   </FormField>
-                  <div className="flex items-center justify-between sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
                     <Checkbox
                       label="Currently working here"
                       checked={item.isCurrent}
@@ -1392,7 +1397,7 @@ export function StaffRegisterApplicantForm({
                       }
                     />
                   </FormField>
-                  <div className="flex min-w-0 items-end justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
                     <FormField
                       label="Expires month"
                       className="min-w-0 flex-1"
@@ -1452,7 +1457,10 @@ export function StaffRegisterApplicantForm({
               {applicant ? (
                 <div className="grid gap-3">
                   {preferences.categoryCodes.map((categoryCode, index) => (
-                    <div key={`${categoryCode}-${index}`} className="flex items-end gap-2">
+                    <div
+                      key={`${categoryCode}-${index}`}
+                      className="flex flex-wrap items-end gap-2"
+                    >
                       <FormField
                         label={`Preferred job category ${index + 1}`}
                         className="flex-1"

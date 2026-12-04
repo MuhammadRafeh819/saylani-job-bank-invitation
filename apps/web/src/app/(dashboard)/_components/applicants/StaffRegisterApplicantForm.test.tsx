@@ -323,7 +323,7 @@ describe('StaffRegisterApplicantForm token mode', () => {
     const bar = screen
       .getByText('Capture a photo, upload one, or continue without one, then review.')
       .closest('div');
-    expect(bar).toHaveClass('w-full', 'min-w-0', 'sticky', 'pl-12');
+    expect(bar).toHaveClass('w-full', 'min-w-0', 'sticky', 'pl-3', 'sm:pl-12');
   });
 
   it('submits the token id with the registration and shows the token completed', async () => {

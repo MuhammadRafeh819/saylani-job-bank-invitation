@@ -127,7 +127,7 @@ function SectionHeading({
       >
         {step}
       </span>
-      <div className="grid gap-0.5">
+      <div className="grid min-w-0 gap-0.5">
         <h2 className="text-fg text-base font-semibold">{title}</h2>
         {description ? <p className="text-fg-muted text-sm">{description}</p> : null}
       </div>
@@ -565,7 +565,7 @@ export function StaffRegisterApplicantForm({
               chips, the branch picker when it applies, and a step nav so
               staff can jump between the six sections of this long form. */}
           <section
-            className="border-border bg-surface shadow-card grid gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 gap-4 rounded-xl border p-5"
             aria-label="Registration summary"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -777,7 +777,7 @@ export function StaffRegisterApplicantForm({
               reads as six sections instead of seven. */}
           <section
             id="section-contact"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5 sm:grid-cols-2"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 gap-4 rounded-xl border p-5 sm:grid-cols-2"
           >
             <SectionHeading
               step={2}
@@ -865,7 +865,7 @@ export function StaffRegisterApplicantForm({
           </section>
           <section
             id="section-education"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 grid-cols-1 gap-4 rounded-xl border p-5"
           >
             <SectionHeading
               step={3}
@@ -875,7 +875,7 @@ export function StaffRegisterApplicantForm({
             {education.map((item, index) => (
               <div
                 key={index}
-                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-4 sm:grid-cols-2"
+                className="border-border bg-surface-muted grid min-w-0 gap-4 rounded-xl border p-4 sm:grid-cols-2"
               >
                 <h3 className="text-fg text-sm font-semibold sm:col-span-2">
                   Education {index + 1}
@@ -1015,7 +1015,7 @@ export function StaffRegisterApplicantForm({
           </section>
           <section
             id="section-experience"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 grid-cols-1 gap-4 rounded-xl border p-5"
           >
             <SectionHeading
               step={4}
@@ -1031,7 +1031,7 @@ export function StaffRegisterApplicantForm({
               experience.map((item, index) => (
                 <div
                   key={index}
-                  className="border-border bg-surface-muted grid gap-4 rounded-xl border p-4 sm:grid-cols-2"
+                  className="border-border bg-surface-muted grid min-w-0 gap-4 rounded-xl border p-4 sm:grid-cols-2"
                 >
                   <h3 className="text-fg text-sm font-semibold sm:col-span-2">
                     Experience {index + 1}
@@ -1198,13 +1198,13 @@ export function StaffRegisterApplicantForm({
               gets its own section now, so staff see them separately. */}
           <section
             id="section-skills"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 grid-cols-1 gap-4 rounded-xl border p-5"
           >
             <SectionHeading step={5} title="Skills" description="What the applicant can do." />
             {skillsList.map((item, index) => (
               <div
                 key={index}
-                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[3fr_1fr_1fr_auto]"
+                className="border-border bg-surface-muted grid min-w-0 gap-4 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
               >
                 {/* Fiverr-style search bar: staff type the skill, the list
                     narrows to matches, and picking one stores its code.
@@ -1275,13 +1275,13 @@ export function StaffRegisterApplicantForm({
           </section>
           <section
             id="section-languages"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 grid-cols-1 gap-4 rounded-xl border p-5"
           >
             <SectionHeading step={6} title="Languages" description="Which languages they speak." />
             {languagesList.map((item, index) => (
               <div
                 key={index}
-                className="border-border bg-surface-muted grid gap-4 rounded-xl border p-3 sm:grid-cols-2 sm:items-end"
+                className="border-border bg-surface-muted grid min-w-0 gap-4 rounded-xl border p-3 sm:grid-cols-2 sm:items-end"
               >
                 <Select
                   value={item.languageCode}
@@ -1336,12 +1336,12 @@ export function StaffRegisterApplicantForm({
               card; each gets its own section now. */}
           <section
             id="section-certificates"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 grid-cols-1 gap-4 rounded-xl border p-5"
           >
             <SectionHeading step={7} title="Certificates" description="Courses and certificates." />
-            <div className="grid gap-4">
+            <div className="grid min-w-0 gap-4">
               {certifications.map((item, index) => (
-                <div key={index} className="grid gap-4 sm:grid-cols-2">
+                <div key={index} className="grid min-w-0 gap-4 sm:grid-cols-2">
                   <FormField
                     label="Certificate or course"
                     required
@@ -1392,7 +1392,7 @@ export function StaffRegisterApplicantForm({
                       }
                     />
                   </FormField>
-                  <div className="flex items-end justify-between gap-3">
+                  <div className="flex min-w-0 items-end justify-between gap-3">
                     <FormField
                       label="Expires month"
                       className="min-w-0 flex-1"
@@ -1441,14 +1441,14 @@ export function StaffRegisterApplicantForm({
           </section>
           <section
             id="section-preferences"
-            className="border-border bg-surface shadow-card grid scroll-mt-24 gap-4 rounded-xl border p-5"
+            className="border-border bg-surface shadow-card grid min-w-0 scroll-mt-24 grid-cols-1 gap-4 rounded-xl border p-5"
           >
             <SectionHeading
               step={8}
               title="Job preferences"
               description="The kind of work the applicant wants."
             />
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               {applicant ? (
                 <div className="grid gap-3">
                   {preferences.categoryCodes.map((categoryCode, index) => (
@@ -1551,7 +1551,7 @@ export function StaffRegisterApplicantForm({
               </FormField>
             </div>
             {preferences.shifts.length > 0 && (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
                 {preferences.shifts.map((shift) => {
                   const hours = preferences.shiftHours[shift] ?? { startTime: '', endTime: '' };
                   return (
@@ -1617,7 +1617,7 @@ export function StaffRegisterApplicantForm({
                 })}
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <fieldset>
                 <legend className="text-fg mb-2 text-sm font-medium">Shifts</legend>
                 {SHIFTS.map((shift) => (
@@ -1673,7 +1673,7 @@ export function StaffRegisterApplicantForm({
               bottom of a long form. It now lives in a sticky bar, so staff
               can review without scrolling back up — this is the only button
               with this name, so existing tests still find exactly one. */}
-          <div className="border-border bg-surface shadow-card sticky bottom-3 z-10 flex w-full min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border p-3 pl-12">
+          <div className="border-border bg-surface shadow-card sticky bottom-3 z-10 flex w-full min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border p-3 pl-3 sm:pl-12">
             <p className="text-fg-muted min-w-0 flex-1 basis-64 text-sm">
               {editing
                 ? 'Check the details, then review the update.'

@@ -163,4 +163,32 @@ describe('ApplicantPhoto', () => {
     expect(alert).toHaveTextContent('The photo must not be empty.');
     expect(toastMock.error).not.toHaveBeenCalled();
   });
+
+  it('shows a toast when the server rejects the photo for a field with no inline target', async () => {
+    apiFetchMock.mockRejectedValueOnce(
+      new ApiClientError(422, {
+        error: {
+          code: 'VALIDATION_FAILED',
+          message: 'Some fields are invalid',
+          issues: [{ path: 'typeCode', message: 'Photo uploads are disabled.' }],
+          correlation_id: 'test',
+        },
+      }),
+    );
+    render(<ApplicantPhoto applicantId="applicant-id" photo={null} canManage />);
+
+    const file = new File(['photo-bytes'], 'photo.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Upload applicant photo'), {
+      target: { files: [file] },
+    });
+
+    // No file/sizeBytes issue, so nothing renders under the button — the
+    // toast is the only feedback, and it must still appear.
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith(
+        expect.stringContaining('Photo uploads are disabled.'),
+      ),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

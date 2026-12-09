@@ -106,7 +106,7 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
             label="Applicant"
             required
             hint="Verified and unverified applicants are listed for now"
-            id={fieldControlId('applicantId')}
+            id={fieldControlId('referJob.applicantId')}
             error={errors.applicantId}
           >
             <Select
@@ -119,7 +119,7 @@ export function ReferJobToApplicantPanel({ jobId, targets, initialReferrals }: P
           <FormField
             label="Note for the applicant"
             hint="Optional — shown to the applicant"
-            id={fieldControlId('note')}
+            id={fieldControlId('referJob.note')}
             error={errors.note}
           >
             <Textarea

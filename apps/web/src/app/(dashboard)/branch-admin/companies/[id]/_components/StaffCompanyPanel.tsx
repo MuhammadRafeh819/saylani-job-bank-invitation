@@ -934,7 +934,19 @@ export function StaffCompanyPanel({
       {(company_.headOffice || onboarding?.notes.headOfficeAddress) && (
         <section className="border-border bg-surface grid gap-4 rounded-xl border p-5">
           <h2 className="text-fg font-semibold">Head office</h2>
-          {company_.headOffice ? (
+          {/* The verifier's visit-note address is final: it wins over a
+              stored HQ row, which may predate the visit. */}
+          {onboarding?.notes.headOfficeAddress ? (
+            <KeyValue
+              columns={2}
+              items={[
+                {
+                  label: 'Address (from visit notes)',
+                  value: onboarding.notes.headOfficeAddress,
+                },
+              ]}
+            />
+          ) : company_.headOffice ? (
             <KeyValue
               columns={2}
               items={[
@@ -954,17 +966,7 @@ export function StaffCompanyPanel({
                 },
               ]}
             />
-          ) : (
-            <KeyValue
-              columns={2}
-              items={[
-                {
-                  label: 'Address (from visit notes)',
-                  value: onboarding?.notes.headOfficeAddress ?? '—',
-                },
-              ]}
-            />
-          )}
+          ) : null}
         </section>
       )}
 

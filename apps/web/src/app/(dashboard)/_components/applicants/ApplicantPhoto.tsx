@@ -116,8 +116,17 @@ export function ApplicantPhoto({
       toast.success(photo ? 'Photo replaced' : 'Photo saved');
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiClientError && err.issues.length) setError(err);
-      else toast.error(errorMessage(err));
+      if (err instanceof ApiClientError && err.issues.length) {
+        setError(err);
+        // Only file/sizeBytes issues render under the button. Any other
+        // issue (e.g. typeCode when PHOTO is inactive in master data)
+        // would otherwise fail silently — keep the toast for those.
+        if (!err.issueFor('file') && !err.issueFor('sizeBytes')) {
+          toast.error(errorMessage(err));
+        }
+      } else {
+        toast.error(errorMessage(err));
+      }
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';

@@ -197,13 +197,16 @@ describe('verifier creates companies', () => {
     expect(res.body.data.registrationVerifiedSignedAt).not.toBeNull();
     expect(res.body.data.registrationVerifiedSignedBy).not.toBeNull();
     // Verify works for a field-visit DRAFT with no documents and no head
-    // office row: the view carries no document fields at all, the head
-    // office comes from the visit notes, and the company had a main contact
-    // + branch — the only Verify requirements left.
+    // office row: the view carries no document fields at all, and the
+    // company had a main contact + branch — the only Verify requirements
+    // left. The head-office address rides on the onboard response, not
+    // the verify response (a plain CompanyView has no onboarding field).
     expect(res.body.data.documents).toBeUndefined();
     expect(res.body.data.requiredDocuments).toBeUndefined();
     expect(res.body.data.headOffice).toBeNull();
-    expect(res.body.data.onboarding.notes.headOfficeAddress).toBe('Plot 12, SITE Area, Karachi');
+    expect(onboarded.body.data.onboarding.notes.headOfficeAddress).toBe(
+      'Plot 12, SITE Area, Karachi',
+    );
   });
 
   it('returns an info-requested company to the Branch Admin for final signed approval', async () => {

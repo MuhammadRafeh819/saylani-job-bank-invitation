@@ -400,6 +400,13 @@
       "when": 1796135578079,
       "tag": "0056_applicant_preference_shift_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796836915696,
+      "tag": "0058_job_location_pin_optional",
+      "breakpoints": true
     }
   ]
 }

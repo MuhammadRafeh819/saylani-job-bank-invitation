@@ -60,6 +60,7 @@ export {
   correctCompanyDetails,
   countCompaniesOnboardedByMonth,
   getCompanyDetail,
+  getCompanyLegalName,
   getCompanyOnboarding,
   listCompanies,
   markCompanyRegistrationVerifiedSigned,

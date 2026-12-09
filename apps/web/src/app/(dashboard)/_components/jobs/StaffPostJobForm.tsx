@@ -55,7 +55,7 @@ interface Props {
    * (VERIFIED + city scope) on submit.
    */
   initialCompanyId?: string;
-  /** Where to land after the draft is created. Defaults to the staff jobs list. */
+  /** Where to land after the job is posted. Defaults to the staff jobs list. */
   successHref?: string;
 }
 
@@ -92,7 +92,7 @@ const BONUS_FREQUENCY_OPTIONS = BONUS_FREQUENCIES.map((v) => ({
 
 /**
  * The exact schema POST /api/v1/jobs enforces: createJobSchema plus the
- * staff-only companyId and nested requirements (audit 2026-11-11, H-07).
+ * verifier-only companyId and nested requirements (audit 2026-11-11, H-07).
  */
 const staffCreateJobSchema = createJobSchema.extend({
   companyId: z.uuid(),
@@ -262,7 +262,7 @@ export function StaffPostJobForm({
           // with 400 IDEMPOTENCY_KEY_REQUIRED (found while fixing M-26).
           idempotencyKey: crypto.randomUUID(),
         });
-        toast.success('Job created as draft');
+        toast.success('Job is live');
         router.push(successHref);
       } catch (e) {
         if (e instanceof ApiClientError && e.issues.length > 0) {

@@ -11,8 +11,8 @@ export const metadata = { title: 'Company detail' };
  * company profile surface at all — so this reuses the shared
  * StaffCompanyPanel read-only (no suspend / correct / onboard actions).
  * getCompanyDetail only shows VERIFIED/SUSPENDED companies to company:read
- * holders, and the panel's "Post a job" button links to /staff/jobs/new
- * with this company preselected.
+ * holders. Staff can no longer post jobs (2026-12-09), so the panel shows
+ * no "Post a job" / "Add job" button on the staff route.
  */
 export default async function StaffCompanyDetailPage({
   params,

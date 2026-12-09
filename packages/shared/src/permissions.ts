@@ -134,8 +134,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'applicant:verify_identity',
     'applicant:manage',
     'job:read',
-    /** Staff post jobs for verified companies in their city scope (entry
-        points workstream): staffCreateJob still enforces VERIFIED + scope. */
+    /** Staff keep 'job:manage' to edit and archive jobs in their city
+        scope — but they can NO LONGER post jobs (2026-12-09):
+        staffCreateJob rejects STAFF and the post-job UI is verifier-only. */
     'job:manage',
     /** 2026-12-03: scheduling Job Bank interviews and referring candidates
         to employers are the interviewer's job (Option B, 0052) — staff

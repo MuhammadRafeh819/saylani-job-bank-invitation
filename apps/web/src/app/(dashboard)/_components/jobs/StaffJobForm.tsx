@@ -221,7 +221,7 @@ export function StaffJobForm({
         });
         saved = data;
         idempotencyKeys.current.clear();
-        toast.success('Job created as draft');
+        toast.success('Job is live');
       }
 
       onSaved?.(saved);

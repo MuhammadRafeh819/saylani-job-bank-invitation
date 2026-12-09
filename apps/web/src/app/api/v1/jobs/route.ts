@@ -17,7 +17,7 @@ export const GET = apiHandler({
   },
 });
 
-/** POST /api/v1/jobs — Branch Admin / Super Admin posts a job for a branch company. */
+/** POST /api/v1/jobs — Verifier posts a job for a branch company; it goes live (OPEN) immediately. */
 export const POST = apiHandler({
   permission: 'job:manage',
   idempotent: true,

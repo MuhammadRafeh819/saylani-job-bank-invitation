@@ -32,7 +32,7 @@ export default async function BranchAdminCompanyDetailPage({
       }
       jobs={jobs}
       // BA-4: Branch Admin holds job:manage, but staffCreateJob rejects
-      // Branch Admin ("Only Staff and Verifier can post jobs", 2026-11-12).
+      // Branch Admin ("Only Verifier can post jobs", 2026-11-12).
       // Hide the Add job UI so the panel matches the server rule.
       canManageJobs={false}
       categories={categories.map((item) => ({ code: item.code, label: item.label }))}

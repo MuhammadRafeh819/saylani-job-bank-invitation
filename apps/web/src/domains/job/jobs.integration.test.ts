@@ -1,7 +1,8 @@
 import { schema } from '@jobbank/db';
 import { eq, sql } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { GET as listJobs } from '@/app/api/v1/jobs/route';
+import { GET as listJobs, POST as createStaffJob } from '@/app/api/v1/jobs/route';
+import { POST as createOwnJob } from '@/app/api/v1/jobs/me/route';
 import { resetMemoryRateLimits } from '@/domains/shared/rate-limit';
 import { db } from '@/lib/db';
 import { call, signInWith2fa, type Jar } from '@/test/api-client';
@@ -10,11 +11,15 @@ const us = schema.users;
 const co = schema.companies;
 const j = schema.jobs;
 const jl = schema.jobLocations;
+const mo = schema.matchOutbox;
 
 const tag = Date.now().toString(36);
 
 let KHI: string;
+let companyId: string;
 let staffJar: Jar;
+let verifierJar: Jar;
+let employerJar: Jar;
 let jobA: string;
 let jobB: string;
 let jobC: string;
@@ -47,9 +52,11 @@ beforeAll(async () => {
       })
       .returning({ id: co.id })
   )[0]!;
-  const companyId = company.id;
+  companyId = company.id;
 
   staffJar = await signInWith2fa('staff.khi@jobbank.local');
+  verifierJar = await signInWith2fa('verifier.khi@jobbank.local');
+  employerJar = await signInWith2fa('employer@jobbank.local');
 
   const [a] = await db
     .insert(j)
@@ -249,5 +256,71 @@ describe('job search and filtering', () => {
     expect((await call(listJobs, '/api/v1/jobs?jobType=BOGUS', { jar: staffJar })).status).toBe(
       422,
     );
+  });
+});
+
+// 2026-12-09: a verifier-posted job goes live (OPEN) at creation, staff can
+// no longer post jobs at all, and an employer-posted job is still a draft.
+describe('verifier job posting', () => {
+  const staffPostBody = (title: string) => ({
+    companyId,
+    title,
+    categoryCode: 'DRIVING_DELIVERY',
+    description: 'Deliver parcels across Gulshan for a verified company.',
+    jobType: 'FULL_TIME',
+    shift: 'DAY',
+    vacancies: 2,
+    salaryMin: 50000,
+    salaryMax: 80000,
+    location: {
+      addressLine: 'Gulshan-e-Iqbal, Karachi',
+      cityCode: 'KARACHI',
+      location: { lat: 24.9256, lng: 67.0899 },
+    },
+  });
+
+  it('a verifier-posted job goes live (OPEN) with matching enqueued', async () => {
+    const { status, body } = await call(createStaffJob, '/api/v1/jobs', {
+      jar: verifierJar,
+      method: 'POST',
+      body: staffPostBody(`Verifier Rider ${tag}`),
+    });
+    expect(status).toBe(201);
+    expect(body.data.status).toBe('OPEN');
+    expect(body.data.publishedAt).toBeTruthy();
+    const [outbox] = await db.select().from(mo).where(eq(mo.dedupeKey, body.data.id));
+    expect(outbox).toBeDefined();
+    expect(outbox!.eventType).toBe('JOB_MATCH_REQUESTED');
+    expect(outbox!.status).toBe('PENDING');
+    const [savedLocation] = await db.select().from(jl).where(eq(jl.jobId, body.data.id));
+    expect(savedLocation).toBeDefined();
+  });
+
+  it('staff can no longer post jobs', async () => {
+    const { status } = await call(createStaffJob, '/api/v1/jobs', {
+      jar: staffJar,
+      method: 'POST',
+      body: staffPostBody(`Staff Rider ${tag}`),
+    });
+    expect(status).toBe(403);
+  });
+
+  it('an employer-posted job is still a draft', async () => {
+    const { status, body } = await call(createOwnJob, '/api/v1/jobs/me', {
+      jar: employerJar,
+      method: 'POST',
+      body: {
+        title: `Employer Rider ${tag}`,
+        categoryCode: 'DRIVING_DELIVERY',
+        description: 'Deliver parcels across Gulshan for our own company.',
+        jobType: 'FULL_TIME',
+        shift: 'DAY',
+        vacancies: 1,
+        salaryMin: 50000,
+        salaryMax: 60000,
+      },
+    });
+    expect(status).toBe(200);
+    expect(body.data.status).toBe('DRAFT');
   });
 });

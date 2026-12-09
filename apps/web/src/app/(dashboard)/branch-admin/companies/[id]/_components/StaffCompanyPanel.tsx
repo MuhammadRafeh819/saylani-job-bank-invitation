@@ -83,6 +83,7 @@ export function StaffCompanyPanel({
   const router = useRouter();
   const isVerifierRoute = pathname.includes('/verifier/');
   const isBranchAdminRoute = pathname.includes('/branch-admin/');
+  const isStaffRoute = pathname.includes('/staff/');
   const backHref = pathname.includes('super-admin')
     ? '/super-admin/companies'
     : pathname.includes('/verifier/')
@@ -93,15 +94,12 @@ export function StaffCompanyPanel({
   // "Post a job" goes to the current role's job-creation route with this
   // company preselected. Super Admin has no job:manage and no jobs/new
   // route, so no button there. Branch Admin can no longer post jobs
-  // (2026-11-12), so no button there either. Only VERIFIED companies
+  // (2026-11-12), so no button there either. Staff can no longer post
+  // jobs (2026-12-09), so no button there either. Only VERIFIED companies
   // can take jobs (C1).
   const postJobHref =
-    company.status === 'VERIFIED'
-      ? pathname.includes('/verifier/')
-        ? `/verifier/jobs/new?companyId=${company.id}`
-        : pathname.includes('/staff/')
-          ? `/staff/jobs/new?companyId=${company.id}`
-          : null
+    company.status === 'VERIFIED' && isVerifierRoute
+      ? `/verifier/jobs/new?companyId=${company.id}`
       : null;
   const [company_, setCompany_] = useState(company);
   const [pending, setPending] = useState<string | null>(null);
@@ -1608,7 +1606,7 @@ export function StaffCompanyPanel({
         jobs={jobs}
         categories={categories}
         canManage={canManageJobs}
-        canCreate={company_.status === 'VERIFIED' && !isBranchAdminRoute}
+        canCreate={company_.status === 'VERIFIED' && !isBranchAdminRoute && !isStaffRoute}
         jobLinkBasePath={
           pathname.startsWith('/branch-admin/')
             ? `/branch-admin/companies/${company_.id}`

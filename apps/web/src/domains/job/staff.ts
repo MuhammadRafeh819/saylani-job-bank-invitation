@@ -20,6 +20,7 @@ import { and, asc, count, desc, eq, exists, ilike, inArray, or, sql, type SQL } 
 import { z } from 'zod';
 import { runCommand } from '@/domains/shared/audit';
 import { getCompanyDetail } from '@/domains/company';
+import { enqueueJobMatch } from '@/domains/matching';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domains/shared/errors';
 import { likeContains, multiCode, multiEnum } from '@/domains/shared/filters';
 import { paginationMeta, type ListQuery } from '@/domains/shared/pagination';
@@ -42,7 +43,7 @@ import {
 } from '@/domains/settings';
 import { schema } from '@jobbank/db';
 import { buildJobView, j, jr, loadJob, type JobView } from './repository';
-import { jobMachine } from './machine';
+import { jobMachine, publishReadinessIssues } from './machine';
 import {
   assertCompanyNotSuspended,
   assertJobUpdateReferencesValid,
@@ -376,7 +377,10 @@ function assertVerifierCompanyBranch(actor: Actor, companyId: string, branchId: 
   assertBranchAccess(actor, branchId, { entityType: 'company', entityId: companyId });
 }
 
-/** Staff or Verifier posts a job on behalf of a verified company. Branch Admin can no longer post jobs (2026-11-12); Super Admin never could (no job:manage). */
+/** Verifier posts a job on behalf of a verified company — it goes live
+ * (OPEN) immediately, with no employer publish step (2026-12-09). Staff
+ * can no longer post jobs at all (2026-12-09); Branch Admin never could
+ * (2026-11-12); Super Admin never could (no job:manage). */
 export async function staffCreateJob(
   ctx: SignedIn,
   companyId: string,
@@ -385,8 +389,14 @@ export async function staffCreateJob(
   location?: JobLocationInput,
 ): Promise<JobView> {
   assertPermission(ctx.actor, 'job:manage');
+  // 2026-12-09: only a Verifier may post — and their jobs go live at once.
+  // An actor holding both STAFF and VERIFIER posts in the verifier capacity.
+  const isVerifier = hasRole(ctx.actor, 'VERIFIER');
   if (hasRole(ctx.actor, 'BRANCH_ADMIN')) {
-    throw new ForbiddenError('Only Staff and Verifier can post jobs');
+    throw new ForbiddenError('Only Verifier can post jobs');
+  }
+  if (!isVerifier && hasRole(ctx.actor, 'STAFF')) {
+    throw new ForbiddenError('Staff cannot post jobs');
   }
   const [company] = await db
     .select({
@@ -405,6 +415,21 @@ export async function staffCreateJob(
     entityId: company.id,
   });
   assertVerifierCompanyBranch(ctx.actor, company.id, company.branchId);
+
+  // 2026-12-09: a verifier-posted job goes OPEN at creation, bypassing the
+  // employer's publish step — so the publish-readiness guards run here
+  // instead (same checks transitionJobStatus enforces on PUBLISH: a saved
+  // location and a closing date that is null or still in the future; the
+  // active-category check runs in-transaction below). The API accepts
+  // location as optional, so without this a direct API call could create
+  // a location-less OPEN job.
+  if (isVerifier) {
+    const readinessIssues = publishReadinessIssues({
+      hasLocation: Boolean(location?.addressLine && location?.cityCode && location?.location),
+      closesAt: input.closesAt ? new Date(input.closesAt) : null,
+    });
+    if (readinessIssues.length > 0) throw new ValidationError(readinessIssues);
+  }
 
   return runCommand(ctx, async ({ tx, audit }) => {
     // Merge (2026-11-10): Rafeh's in-transaction re-check — re-read the
@@ -467,7 +492,11 @@ export async function staffCreateJob(
         vacancies: input.vacancies,
         salaryMin: input.salaryMin ?? null,
         salaryMax: input.salaryMax ?? null,
-        status: 'DRAFT',
+        // 2026-12-09: a verifier-posted job is OPEN at creation (with
+        // publishedAt set, like transitionJobStatus does on first OPEN).
+        // Anything else reaching the insert keeps the safe DRAFT default.
+        status: isVerifier ? 'OPEN' : 'DRAFT',
+        publishedAt: isVerifier ? new Date() : null,
         closesAt: input.closesAt ? new Date(input.closesAt) : null,
         fuelAllowance: input.fuelAllowance ?? false,
         flexibleHours: input.flexibleHours ?? false,
@@ -537,6 +566,12 @@ export async function staffCreateJob(
                     ${location.addressLine}, ${location.cityCode},
                     ST_SetSRID(ST_MakePoint(${location.location.lng}, ${location.location.lat}), 4326)::geography)`,
       );
+    }
+    // 2026-12-09: a verifier-posted job is OPEN at creation, so matching is
+    // enqueued here — transitionJobStatus only enqueues on PUBLISH, which
+    // this job never goes through.
+    if (isVerifier) {
+      await enqueueJobMatch(tx, row!.id, 'PUBLISH');
     }
     audit({
       action: 'job.staff_create',

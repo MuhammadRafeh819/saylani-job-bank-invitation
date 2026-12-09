@@ -3,7 +3,7 @@ import { staffCreateJob } from '@/domains/job';
 import { apiHandler, created } from '@/domains/shared/http';
 import { createJobSchema } from '@jobbank/shared';
 
-/** POST /api/v1/companies/[id]/jobs — create a draft job for this company. */
+/** POST /api/v1/companies/[id]/jobs — create a job for this company (verifier-only; goes live immediately). */
 export const POST = apiHandler({
   permission: 'job:manage',
   params: z.object({ id: z.uuid() }),
